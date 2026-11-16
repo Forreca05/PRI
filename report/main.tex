@@ -3,6 +3,8 @@
 \usepackage{multicol}
 \usepackage{longtable}
 \usepackage{array}
+\usepackage{enumitem}
+\usepackage{needspace}
 \captionsetup[table]{position=bottom}
 
 \setcopyright{none}
@@ -50,20 +52,7 @@
 
 \renewcommand{\abstractname}{ABSTRACT}
 \begin{abstract}
-  Formula One history is scattered across sources that are rarely used
-  together: results and standings are kept as structured data, while the
-  reasons behind them are told in free text. We build a search system that
-  unifies both, combining Jolpica F1 records with English Wikipedia articles,
-  linked through the article URLs stored by Jolpica. A reproducible pipeline
-  collects, cleans and links the sources into 2058 documents about races,
-  drivers, teams and circuits from 1950 to 2026, which are indexed in Apache
-  Solr with a separate analysis for free text and for names. We evaluate three
-  ranking setups on thirteen information needs. Our schema alone raises the
-  mean average precision from 0.25, with Solr's default field types, to 0.34,
-  and weighting the sections of each document and filtering by document type
-  raises it to 0.54, but needs that
-  depend on a cause and its effect, such as a circuit redesigned after an
-  accident, remain hard for a search based only on words.
+  Formula One history is split between structured data, such as results, and free text that explains them. We present Gridly, a search system that links Jolpica F1 records to English Wikipedia articles. A reproducible pipeline builds a collection of race, driver, team and circuit documents, indexed in Apache Solr. We compare three ranking setups on hand-judged information needs: a tailored schema, field weighting and filtering by type improve results, but needs depending on cause and effect remain hard for word-based search.
 \end{abstract}
 
 
@@ -105,18 +94,13 @@ championship standings, is maintained by open projects like Jolpica F1
 reports, driver biographies and team histories, is found mainly in
 collaborative encyclopedias like Wikipedia \cite{wikipedia}. Each form
 answers different questions: the results show what happened, while the
-text explains why. Finding races decided by a late mechanical failure,
-for example, requires matching the retirement reason in the results with
-the narrative of the race. Answering this kind of question is the
-purpose of an information retrieval system \cite{manning2008}, and it
-makes Formula One a good domain for one close to a real-world scenario.
+text explains why. Finding the races decided by a pit-stop or tyre strategy, for example, requires combining the results, which say who won, with the race report, which says how the strategy made the difference. Answering this kind of question is a task for an information retrieval system \cite{manning2008}, and it makes Formula One a good domain for one close to a real-world scenario.
 
 In this project, we present Gridly, a search system that integrates both
 types of information. We build a collection in which each race, driver,
 team and circuit is one document that joins its structured fields from
 Jolpica F1 with its text from Wikipedia, index it in Apache
-Solr~\cite{solr}, and evaluate three retrieval setups on questions that need
-the text, such as finding the races decided by a late mechanical failure.
+Solr~\cite{solr}, and evaluate three retrieval setups on thirteen information needs that depend on the text, such as the one above.
 
 The remainder of this paper is organized as follows.
 Section~\ref{sec:dataset} describes the dataset, including its sources,
@@ -541,23 +525,21 @@ Before being indexed, text goes through an analyzer: a tokenizer splits it
 into words, and a sequence of filters then transforms those words. Narrative
 text goes through the following steps:
 
-\begin{itemize}
+\begin{enumerate}[label=\arabic*.]
   \item \textbf{Tokenization} splits the text at spaces and punctuation.
   \item \textbf{Possessive removal} turns ``Senna's'' into ``Senna''.
-  \item \textbf{Accent folding} adds a version without accents, so that
-  ``Raikkonen'' also finds ``Räikkönen''.
+  \item \textbf{Accent folding} adds a version without accents (e.g., ``Raikkonen'' also finds ``Räikkönen'').
   \item \textbf{Lowercasing} makes searches independent of case.
   \item \textbf{Stop word removal} discards the 35 words of Solr's English
-  list, such as ``the'' or ``in'', which carry little meaning and make up
+  list (e.g., ``the'' or ``in''), which carry little meaning and make up
   29\% of the tokens of the text fields. This list is much shorter than the
   one used in Section~\ref{sec:characterization}, so words such as ``his'' or
   ``after'' are kept.
   \item \textbf{Stemming} reduces words to a common root with the Porter
-  algorithm, so that ``crashed'' and ``crashing'' match each other.
-\end{itemize}
+  algorithm (e.g., ``crashed'' and ``crashing'' match each other).
+\end{enumerate}
 
-For example, the sentence \textit{``Räikkönen's crashing in the rain''} is
-reduced to the terms \textit{raikkonen}, \textit{räikkönen}, \textit{crash}
+As an example, our analyzer reduces the sentence \textit{``Räikkönen's crashing in the rain''} to the terms \textit{raikkonen}, \textit{räikkönen}, \textit{crash}
 and \textit{rain}. The same steps are applied to the queries, so that both
 sides end up in the same form. Names only go through tokenization, accent
 folding and lowercasing, because removing word endings could change a name
@@ -654,10 +636,7 @@ searched. Queries can be tested in the Solr interface,
 which shows every parameter and how each score was computed, or in a small web
 application that we built (Figure~\ref{fig:webapp}). There, a user types a
 query, restricts it by document type and range of seasons, and chooses one
-of the three setups or shows them side by side. Each result shows its main
-structured fields and an excerpt of the text with the query words
-highlighted, and the information needs of Table~\ref{tab:needs} can be run
-with a single click.
+of the three setups or shows them side by side. Each result shows its main structured fields and an excerpt of the text with the query words highlighted. The information needs of Table~\ref{tab:needs} can be executed with a single click.
 
 \begin{figure}[ht]
   \centering
@@ -720,9 +699,7 @@ query words are highlighted and, when that is not enough, the full article.
 Recall is measured relative to this merged list, not to the whole collection.
 This is a limitation: a relevant document that no setup placed in its top 10
 is never judged, so recall is overestimated, and a document found by only one
-setup counts as missed by the others. Judging the whole collection was not
-feasible, and since all setups share the same pool, the comparison remains
-fair.
+setup counts as missed by the others. Judging all 2058 documents for each of the 13 needs was not feasible. Since all setups are evaluated against the same pool, the comparison between them remains consistent, even though the absolute recall values are overestimated.
 
 \textbf{Metrics.} For each need and setup we compute precision at 10 (P@10),
 the share of relevant documents in the first page of results, and average
@@ -787,7 +764,7 @@ question: \emph{to find a given share of the relevant documents, how much of
 what the user reads is useful?} Recall, on the horizontal axis, is the share of
 the relevant documents of a need that have already appeared in the ranking;
 precision, on the vertical axis, is the share of the documents read so far that
-are relevant. If a need has four relevant documents ranked 1, 3 and 6, recall
+are relevant. If a need has four relevant documents, three of them ranked 1, 3 and 6 and one never retrieved, recall
 0.5 is reached at position 3 with precision 0.67, and recall 1.0 is never
 reached, so its precision is 0. Interpolation keeps, at each recall level,
 the best precision from that point onwards, so the curves never rise. We compute these values for each need and plot
@@ -846,15 +823,16 @@ queries with several variants of the same idea and, in N4, to phrases instead
 of single words.
 
 \textbf{Effect of the schema.} Without our schema, the MAP falls to 0.25 and
-the average P@10 to 0.38. Part of the loss comes from the missing analysis
-(without stemming, \textit{returned} no longer finds \textit{return}), but
-most comes from the missing \texttt{all\_text} field: with each section
-searched separately, BM25 measures how rare a word is in each field, and
-\textit{injury} appears in 12\% of the biographies but only 3\% of the race
-sections, so a match in a race report counts more. Race reports fill the
-rankings, with 60 of the 130 results of the wrong type (31 in the baseline),
-and N7, N8 and N10 get no relevant document; for the same reason the
-schemaless setup beats the baseline in the race needs N2, N3, N5 and N6.
+the average P@10 to 0.38, for two reasons. The first is the missing text
+analysis: without stemming, \textit{returned} no longer finds \textit{return}.
+The second, and larger, is the missing \texttt{all\_text} field. When each
+section is searched on its own, BM25 measures how rare a word is in each
+field: \textit{injury} appears in 12\% of the biographies but in only 3\% of
+the race sections, so it scores higher in a race report. Race reports thus
+fill the rankings, with 60 of the 130 results of the wrong type, against 31
+in the baseline, and N7, N8 and N10 get no relevant document. The same bias
+explains why the schemaless setup beats the baseline in N2, N3, N5 and N6,
+which ask for races.
 
 \subsection{Detailed Information Needs}
 \label{sec:detailed}
@@ -883,7 +861,7 @@ the schemaless setup does the same on its index, with \texttt{qf} listing the
 title and text sections.
 
 \needheading{N1: Races decided by a pit-stop or tyre strategy}
-\textit{Relevance judgement:} The goal is to find Formula One races whose winner was decided by the
+\textbf{\textit{Relevance judgement:}} The goal is to find Formula One races whose winner was decided by the
 strategy of the teams: the number of pit stops, the lap on which a driver
 stopped, the choice of tyres, an undercut or overcut, or a gamble on
 stopping fewer times than the rivals. Since almost every modern race report
@@ -892,7 +870,7 @@ when the strategy only changed positions outside the fight for the victory.
 The 2019 Hungarian Grand Prix, won by Hamilton after switching to a two-stop
 strategy to pass Verstappen in the last laps, is relevant.
 
-\textit{Search:} The query combines the general terms (\textit{pit stop},
+\textbf{\textit{Search:}} The query combines the general terms (\textit{pit stop},
 \textit{strategy}, \textit{tyres}) with the specific forms in which the idea
 is written (\textit{undercut}, \textit{two-stop}, \textit{one-stop},
 \textit{gamble}), since no single word covers every case. Results are
@@ -900,21 +878,21 @@ restricted to races and ordered by score, so races in which several of these
 words appear in the summary or close together in the race report come
 first.
 
-\textit{Query:}
+\needspace{4\baselineskip}\textbf{\textit{Query:}}
 \begin{itemize}
   \item \texttt{q}: \texttt{"pit stop" strategy undercut tyres "two-stop" "one-stop" gamble}
   \item \texttt{fq}: \texttt{type:race}
 \end{itemize}
 
 \needheading{N7: Drivers who returned after a serious injury}
-\textit{Relevance judgement:} The goal is to find Formula One drivers whose biography describes a
+\textbf{\textit{Relevance judgement:}} The goal is to find Formula One drivers whose biography describes a
 serious injury that interrupted their career for some time \textbf{and}
 their later return to racing, as with Niki Lauda after his burns in 1976.
 Injuries that did not stop the career, injuries that ended it and fatal
 accidents are not relevant, even though their biographies use many of the
 same words.
 
-\textit{Search:} The query covers both halves of the need: the injury
+\textbf{\textit{Search:}} The query covers both halves of the need: the injury
 (\textit{serious}, \textit{injury}, \textit{injured}, \textit{hospital},
 \textit{burns}) and the return (\textit{recovered}, \textit{returned},
 \textit{comeback}). Results are restricted to drivers, and biographies where
@@ -922,21 +900,21 @@ the two halves appear close together receive the word-pair bonus. The query
 cannot tell an injury followed by a return from one followed by retirement
 or death, which is why this need is hard.
 
-\textit{Query:}
+\needspace{4\baselineskip}\textbf{\textit{Query:}}
 \begin{itemize}
   \item \texttt{q}: \texttt{serious injury injured recovered returned comeback hospital burns}
   \item \texttt{fq}: \texttt{type:driver}
 \end{itemize}
 
 \needheading{N10: Technical innovations that were later banned}
-\textit{Relevance judgement:} The goal is to find Formula One teams that created or pioneered a
+\textbf{\textit{Relevance judgement:}} The goal is to find Formula One teams that created or pioneered a
 specific technical solution that the regulations later banned, such as a fan
 car or a six-wheeled car. A ban that applied to every team in the same way
 without being aimed at an innovation of that team, such as the end of turbo
 engines in 1989, is not relevant, and neither is an innovation that was
 never banned.
 
-\textit{Search:} The query joins the idea of a new solution (\textit{innovation}) with the
+\textbf{\textit{Search:}} The query joins the idea of a new solution (\textit{innovation}) with the
 words for a ban (\textit{banned}, \textit{outlawed}, \textit{prohibited}),
 and adds the names of the best-known banned solutions (\textit{fan car},
 \textit{six-wheeled}, \textit{ground effect}) as phrases. Results are
@@ -944,20 +922,20 @@ restricted to teams. The word \textit{banned} also appears in the history of
 many teams because of the turbo ban, so documents that only mention that
 general ban can still rank high.
 
-\textit{Query:}
+\needspace{4\baselineskip}\textbf{\textit{Query:}}
 \begin{itemize}
   \item \texttt{q}: \texttt{innovation banned outlawed prohibited "fan car" "six-wheeled" "ground effect"}
   \item \texttt{fq}: \texttt{type:team}
 \end{itemize}
 
 \needheading{N13: Circuits that drivers boycotted or considered too dangerous}
-\textit{Relevance judgement:} The goal is to find Formula One circuits that drivers or teams boycotted
+\textbf{\textit{Relevance judgement:}} The goal is to find Formula One circuits that drivers or teams boycotted
 or refused to race at for safety reasons, or that were described as too
 dangerous. Boycotts for political or contractual reasons are not relevant,
 and neither are circuits where accidents happened without any criticism of
 the safety of the track itself.
 
-\textit{Search:} The query includes the actions of the drivers (\textit{boycott},
+\textbf{\textit{Search:}} The query includes the actions of the drivers (\textit{boycott},
 \textit{boycotted}, \textit{refused}, \textit{protest}, \textit{criticized})
 and the judgement of the track (\textit{dangerous}, \textit{unsafe},
 \textit{safety concerns}). Results are restricted to circuits. Words such as
@@ -965,7 +943,7 @@ and the judgement of the track (\textit{dangerous}, \textit{unsafe},
 accidents, and \textit{boycott} in political disputes, so some circuits match
 without being relevant.
 
-\textit{Query:}
+\needspace{4\baselineskip}\textbf{\textit{Query:}}
 \begin{itemize}
   \item \texttt{q}: \texttt{boycott boycotted refused dangerous unsafe "safety concerns" protest criticized drivers}
   \item \texttt{fq}: \texttt{type:circuit}
@@ -981,7 +959,7 @@ and categories. On thirteen information needs judged by hand, our schema
 raises the MAP from 0.25 to 0.34 over Solr's default field types, and a setup
 that weights the sections of each document and filters by type raises it to
 0.54, and the average P@10 from 0.48 to 0.66, over a baseline that searches
-all the text as one field. Most of the gain comes from removing
+all the text as one field. A large part of the gain, judging by the top 10 lists, comes from removing
 documents of the wrong type and from favoring the summary, and needs whose
 words appear in almost every race report required queries made of short
 phrases. The needs that remain hard are those in which relevance
