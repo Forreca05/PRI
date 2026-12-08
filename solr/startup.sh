@@ -33,3 +33,17 @@ docker exec $CONTAINER solr create -c ${CORE}_schemaless > /dev/null 2>&1
 curl -sf -X POST -H 'Content-Type: application/json' \
     --data-binary @$DOCUMENTS "http://localhost:8983/solr/${CORE}_schemaless/update?commit=true" > /dev/null
 echo "Indexed $(curl -s "http://localhost:8983/solr/${CORE}_schemaless/select?q=*:*&rows=0" | grep -o '"numFound":[0-9]*' | cut -d: -f2) documents in ${CORE}_schemaless"
+
+# 5. Semantic search: one Solr document per passage, with its dense vector
+#    (created by `make embed` in pipeline/; skipped if the passages were not generated)
+PASSAGES=../data/processed/passages.json
+if [ -f "$PASSAGES" ]; then
+    docker exec $CONTAINER solr create -c ${CORE}_passages > /dev/null 2>&1
+    curl -sf -X POST -H 'Content-Type: application/json' \
+        --data-binary @schema_passages.json "http://localhost:8983/solr/${CORE}_passages/schema" > /dev/null
+    curl -sf -X POST -H 'Content-Type: application/json' \
+        --data-binary @$PASSAGES "http://localhost:8983/solr/${CORE}_passages/update?commit=true" > /dev/null
+    echo "Indexed $(curl -s "http://localhost:8983/solr/${CORE}_passages/select?q=*:*&rows=0" | grep -o '"numFound":[0-9]*' | cut -d: -f2) passages in ${CORE}_passages"
+else
+    echo "Skipping ${CORE}_passages: run 'make embed' in pipeline/ to enable semantic search"
+fi

@@ -33,6 +33,23 @@ Requisitos: Docker e a coleção já gerada (`cd pipeline && make` cria `data/pr
 
 Interface do Solr: http://localhost:8983 → *Core Selector* `f1`.
 
+### Pesquisa semântica e híbrida
+
+```bash
+cd pipeline && make embed && cd ..   # passagens de ≤180 palavras + vetores (all-MiniLM-L6-v2) -> data/processed/passages.json
+./solr/startup.sh                    # agora cria também o core f1_passages (DenseVectorField, HNSW, cosseno)
+.venv/bin/python solr/search.py semantic_summary semantic hybrid   # só os sistemas novos
+# julgar as linhas novas (relevant vazio) em solr/qrels/*.csv
+.venv/bin/python solr/evaluate.py    # + nDCG@10 e teste de randomização contra o boosted
+```
+
+- `semantic_summary`: kNN só nas passagens do resumo; `semantic`: em todas; cada documento vale a sua melhor passagem.
+- `hybrid`: Reciprocal Rank Fusion do top 100 do `boosted` e do `semantic`.
+- As queries semânticas usam o campo `q_nl` de cada need em `queries.json` (linguagem natural), não o `q`.
+- O código está em `semantic.py`. A webapp só mostra, por agora, os sistemas lexicais.
+- Instalar o torch só de CPU evita descarregar ~2 GB de CUDA:
+  `.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu`
+
 ### Voltar a ligar a app de pesquisa
 
 A partir da pasta `Projeto`, com o Docker ligado:

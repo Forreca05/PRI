@@ -14,7 +14,8 @@ WEB_DIR = os.path.join(HERE, 'web')
 SOLR_URL = os.environ.get('SOLR_URL', 'http://localhost:8983/solr/f1/select')
 with open(os.path.join(HERE, 'queries.json'), encoding='utf-8') as file:
     CONFIG = json.load(file)
-SYSTEMS = CONFIG['systems']
+# Semantic and hybrid systems (with a "mode") are computed by solr/semantic.py, not sent to Solr as they are
+SYSTEMS = {name: params for name, params in CONFIG['systems'].items() if 'mode' not in params}
 # Fields that hold a single value in our schema; the schemaless core guesses every text field as
 # multivalued, so its single values come back as one-element lists and are unwrapped.
 with open(os.path.join(HERE, 'schema.json'), encoding='utf-8') as file:

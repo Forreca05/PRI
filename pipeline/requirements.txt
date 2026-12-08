@@ -4,3 +4,4 @@ numpy>=1.26
 matplotlib>=3.8
 scikit-learn>=1.4
 mwparserfromhell>=0.6
+sentence-transformers>=3.0

@@ -16,34 +16,59 @@
             "qf": "title^2 summary^3 background qualifying^2 race^2 post_race^2 other biography^2 history^2 layout events teams drivers",
             "pf2": "summary^4 qualifying^2 race^3 post_race^2 biography^3 history^3",
             "ps2": "3"
+        },
+        "semantic_summary": {
+            "mode": "semantic",
+            "section": "summary"
+        },
+        "semantic": {
+            "mode": "semantic"
+        },
+        "hybrid": {
+            "mode": "hybrid",
+            "fuse": ["boosted", "semantic"],
+            "depth": 100
         }
     },
     "needs": [
         {"id": "N1",  "type": "race",    "need": "Races decided by a pit-stop or tyre strategy",
-         "q": "\"pit stop\" strategy undercut tyres \"two-stop\" \"one-stop\" gamble"},
+         "q": "\"pit stop\" strategy undercut tyres \"two-stop\" \"one-stop\" gamble",
+         "q_nl": "Races where the winner was decided by the pit stop or tyre strategy"},
         {"id": "N2",  "type": "race",    "need": "Wet races with a surprising result",
-         "q": "rain wet surprise shock unexpected \"first win\" \"only three\""},
+         "q": "rain wet surprise shock unexpected \"first win\" \"only three\"",
+         "q_nl": "Races held in the rain or in wet conditions that ended with a surprising result"},
         {"id": "N3",  "type": "race",    "need": "Safety car periods that changed the result",
-         "q": "\"safety car\" \"under the safety car\"~2 controversial \"lost the lead\"~3 \"wiped out\"~2 \"lead was\"~2 advantage benefited \"pitted under\"~3 \"cost him\"~2"},
+         "q": "\"safety car\" \"under the safety car\"~2 controversial \"lost the lead\"~3 \"wiped out\"~2 \"lead was\"~2 advantage benefited \"pitted under\"~3 \"cost him\"~2",
+         "q_nl": "Races where a safety car period changed who won the race"},
         {"id": "N4",  "type": "race",    "need": "Collisions between teammates",
-         "q": "\"collided with his teammate\"~4 \"collided with his team-mate\"~4 \"contact with his teammate\"~4 \"contact with his team-mate\"~4 \"teammates collided\"~3 \"team-mates collided\"~3 \"teammate collided\"~3 \"team-mate collided\"~3 \"the two cars collided\"~2"},
+         "q": "\"collided with his teammate\"~4 \"collided with his team-mate\"~4 \"contact with his teammate\"~4 \"contact with his team-mate\"~4 \"teammates collided\"~3 \"team-mates collided\"~3 \"teammate collided\"~3 \"team-mate collided\"~3 \"the two cars collided\"~2",
+         "q_nl": "Races where two drivers from the same team collided with each other"},
         {"id": "N5",  "type": "race",    "need": "Race weekends with a fatal accident",
-         "q": "fatal accident killed died death"},
+         "q": "fatal accident killed died death",
+         "q_nl": "Grand Prix weekends in which a driver was killed in an accident"},
         {"id": "N6",  "type": "race",    "need": "Disqualifications for technical infringements",
-         "q": "disqualified disqualification illegal underweight technical infringement excluded"},
+         "q": "disqualified disqualification illegal underweight technical infringement excluded",
+         "q_nl": "Races where a car was disqualified for a technical infringement"},
         {"id": "N7",  "type": "driver",  "need": "Drivers who returned after a serious injury",
-         "q": "serious injury injured recovered returned comeback hospital burns"},
+         "q": "serious injury injured recovered returned comeback hospital burns",
+         "q_nl": "Drivers who came back to racing after recovering from a serious injury"},
         {"id": "N8",  "type": "driver",  "need": "Drivers who succeeded at Le Mans or Indianapolis",
-         "q": "\"Le Mans\" Indianapolis \"Indy 500\" won victory"},
+         "q": "\"Le Mans\" Indianapolis \"Indy 500\" won victory",
+         "q_nl": "Drivers who won or had success at the 24 Hours of Le Mans or the Indianapolis 500"},
         {"id": "N9",  "type": "team",    "need": "Teams that collapsed for financial reasons",
-         "q": "financial bankrupt bankruptcy debts administration collapsed funding liquidation"},
+         "q": "financial bankrupt bankruptcy debts administration collapsed funding liquidation",
+         "q_nl": "Teams that went bankrupt or collapsed because of financial problems"},
         {"id": "N10", "type": "team",    "need": "Technical innovations that were later banned",
-         "q": "innovation banned outlawed prohibited \"fan car\" \"six-wheeled\" \"ground effect\""},
+         "q": "innovation banned outlawed prohibited \"fan car\" \"six-wheeled\" \"ground effect\"",
+         "q_nl": "Teams that introduced a technical innovation that was later banned by the rules"},
         {"id": "N11", "type": "team",    "need": "Teams that were renamed or taken over by another company",
-         "q": "renamed rebranded \"taken over\" takeover bought purchased acquired sold"},
+         "q": "renamed rebranded \"taken over\" takeover bought purchased acquired sold",
+         "q_nl": "Teams that were renamed or taken over by another company"},
         {"id": "N12", "type": "circuit", "need": "Circuits whose layout was changed after a serious accident",
-         "q": "accident crash fatal death chicane redesigned modified safety layout changed altered"},
+         "q": "accident crash fatal death chicane redesigned modified safety layout changed altered",
+         "q_nl": "Circuits whose layout was changed after a serious or fatal accident"},
         {"id": "N13", "type": "circuit", "need": "Circuits that drivers boycotted or considered too dangerous",
-         "q": "boycott boycotted refused dangerous unsafe \"safety concerns\" protest criticized drivers"}
+         "q": "boycott boycotted refused dangerous unsafe \"safety concerns\" protest criticized drivers",
+         "q_nl": "Circuits that drivers boycotted or considered too dangerous to race on"}
     ]
 }

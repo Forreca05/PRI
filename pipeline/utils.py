@@ -18,6 +18,7 @@ CIRCUITS_STRUCTURED_PATH = os.path.join(INTERIM, 'circuits_structured.json')
 DOCUMENTS_PATH = os.path.join(PROCESSED, 'documents.json')
 DOCUMENTS_CSV_PATH = os.path.join(PROCESSED, 'documents.csv')
 REJECTED_PATH = os.path.join(INTERIM, 'rejected_documents.json')
+PASSAGES_PATH = os.path.join(PROCESSED, 'passages.json')
 
 # Documents whose Wikipedia text has fewer words than this are discarded
 MIN_WORDS = 100

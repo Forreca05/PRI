@@ -1,0 +1,20 @@
+{
+    "add-field-type": [
+        {
+            "name": "passage_vector",
+            "class": "solr.DenseVectorField",
+            "vectorDimension": 384,
+            "similarityFunction": "cosine",
+            "knnAlgorithm": "hnsw"
+        }
+    ],
+    "add-field": [
+        {"name": "parent_id", "type": "string", "indexed": true, "stored": true},
+        {"name": "type", "type": "string", "indexed": true, "stored": true},
+        {"name": "section", "type": "string", "indexed": true, "stored": true},
+        {"name": "position", "type": "pint", "indexed": true, "stored": true},
+        {"name": "title", "type": "string", "indexed": true, "stored": true},
+        {"name": "text", "type": "text_en", "indexed": true, "stored": true},
+        {"name": "vector", "type": "passage_vector", "indexed": true, "stored": false}
+    ]
+}

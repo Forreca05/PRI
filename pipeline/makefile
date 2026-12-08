@@ -1,7 +1,7 @@
 VENV = ../.venv
 PYTHON = $(VENV)/bin/python
 
-all: requirements collect structure wikipedia documents analyze
+all: requirements collect structure wikipedia documents analyze embed
 
 requirements:
 	python3 -m venv $(VENV)
@@ -26,6 +26,10 @@ documents:
 # 5. Statistics and plots for the report
 analyze:
 	$(PYTHON) analyze.py
+
+# 6. Passages and their dense vectors for semantic search (~10 min on CPU)
+embed:
+	$(PYTHON) embed.py
 
 # Removes generated files but keeps the downloaded raw data
 clean:
