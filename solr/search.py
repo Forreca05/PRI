@@ -78,6 +78,7 @@ def expand_query(systems: dict, name: str, need: dict) -> tuple:
         need['q'], [doc['id'] for doc in feedback], terms=params.get('terms', 10),
         min_docs=params.get('min_docs', 3), weight=params.get('weight', 0.5),
         doc_type=doc_type, type_idf=params.get('type_idf', True), max_df=params.get('max_df', 0.35),
+        exclude_entities=params.get('exclude_entities', True),
     )
     return query, [f'{term}^{boost}' for term, boost in added]
 

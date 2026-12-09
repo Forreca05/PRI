@@ -30,11 +30,18 @@ from collections import Counter
 SOLR = 'http://localhost:8983/solr/f1'
 TEXT_FIELDS = ['summary', 'background', 'qualifying', 'race', 'post_race', 'other',
                'biography', 'history', 'layout', 'events']
+ENTITY_FIELDS = ('drivers', 'teams', 'names', 'locality', 'country', 'nationality', 'grands_prix')
+GENERIC_NOUNS = (
+    'racing race races motor motorsport motorsports formula car cars '
+    'circuit circuits speedway raceway course track oval street road park'
+)
+MONTHS = 'january february march april may june july august september october november december'
 WORD = re.compile(r'^[a-z]{3,}$')
 STEM_RE = re.compile(r'^[a-z]{2,}$')
 _analyzed = {}
 _df_cache = {}
 _n_cache = {}
+_entity_stems = None
 
 
 def post(path: str, params) -> dict:
@@ -98,11 +105,38 @@ def document_frequencies(stems: list, doc_type: str | None = None) -> tuple:
     return {s: cache[s] for s in clean if s in cache}, n
 
 
+def entity_stems() -> set:
+    """Stems of driver, team, circuit, location, nationality, and month names to avoid entity drift."""
+    global _entity_stems
+    if _entity_stems is not None:
+        return _entity_stems
+    docs = post('select', {'q': '*:*', 'rows': 3000, 'fl': 'type,title,' + ','.join(ENTITY_FIELDS),
+                           'wt': 'json'})['response']['docs']
+    values = set()
+    for doc in docs:
+        if doc.get('type') in ('driver', 'team', 'circuit') and doc.get('title'):
+            values.add(doc['title'])
+        for field in ENTITY_FIELDS:
+            val = doc.get(field)
+            if isinstance(val, str):
+                values.add(val)
+            elif isinstance(val, list):
+                values.update(val)
+    unique = sorted(values)
+    stems = {stem for stem, _ in analyze(MONTHS)}
+    for start in range(0, len(unique), 200):
+        stems.update(stem for stem, _ in analyze(' '.join(unique[start:start + 200])))
+    stems -= {stem for stem, _ in analyze(GENERIC_NOUNS)}
+    _entity_stems = stems
+    return _entity_stems
+
+
 def expansion_terms(query: str, feedback_ids: list, terms: int = 10, min_docs: int = 3,
                     weight: float = 0.5, doc_type: str | None = None, type_idf: bool = True,
-                    max_df: float = 0.35) -> list:
+                    max_df: float = 0.35, exclude_entities: bool = True) -> list:
     """[(surface form, boost)] of the best expansion terms for the query."""
     in_query = {stem for stem, _ in analyze(query)}
+    blocked = entity_stems() if exclude_entities else set()
     weights, docs_with, surfaces = Counter(), Counter(), {}
     for doc_id in feedback_ids:
         tokens = document_tokens(doc_id)
@@ -113,7 +147,7 @@ def expansion_terms(query: str, feedback_ids: list, terms: int = 10, min_docs: i
             weights[stem] += tf / len(tokens)
             docs_with[stem] += 1
     candidates = [s for s in weights
-                  if docs_with[s] >= min_docs and s not in in_query and STEM_RE.match(s)
+                  if docs_with[s] >= min_docs and s not in in_query and s not in blocked and STEM_RE.match(s)
                   and WORD.match(surfaces[s].most_common(1)[0][0])]
     scope = doc_type if type_idf else None
     df, n = document_frequencies(candidates, scope)
