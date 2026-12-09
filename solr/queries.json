@@ -102,6 +102,21 @@
             "min_docs": 3,
             "weight": 0.5
         },
+        "prf_raw": {
+            "mode": "prf",
+            "base": "boosted",
+            "docs": 10,
+            "terms": 10,
+            "min_docs": 3,
+            "weight": 0.5,
+            "type_idf": false,
+            "max_df": 1.0,
+            "exclude_entities": false,
+            "score_weighted": false,
+            "field_weighted": false,
+            "isolate_pf2": false,
+            "rm3_norm": false
+        },
         "synonyms": {
             "mode": "synonyms",
             "base": "boosted",
@@ -132,8 +147,8 @@
         },
         "s03_prf": {
             "slide": "3", "pipeline": "Pseudo-relevance feedback", "author": "José Ferreira",
-            "description": "A first BM25 search is run and its top documents are assumed to be relevant; the words that are frequent in them but rare in the collection are added to the query, and a second BM25 search gives the results.",
-            "systems": {"prf": "PRF (10 docs, 10 terms)", "prf_docs5": "PRF (5 docs)", "prf_terms20": "PRF (20 terms)"}
+            "description": "A first BM25 search is run and its top documents are assumed to be relevant; characteristic topical words (excluding domain entities and high-DF terms, weighted by first-pass score and section) are added to the query with RM3 normalization for a second BM25 pass.",
+            "systems": {"prf": "PRF (10 docs, 10 terms)", "prf_docs5": "PRF (5 docs)", "prf_terms20": "PRF (20 terms)", "prf_raw": "PRF (unfiltered)"}
         },
         "s07_s08_dense": {
             "slide": "7 + 8", "pipeline": "Dense retrieval (bi-encoder) with multi-vector documents", "author": "João Ferreira",
