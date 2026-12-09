@@ -1,12 +1,24 @@
 """Runs every information need of queries.json on every system and prepares the judgements.
 
-Lexical systems are sets of Solr parameters. Systems with a "mode" are computed in semantic.py:
-    "semantic": kNN over the passage vectors, using the natural-language query q_nl
-    "hybrid":   Reciprocal Rank Fusion of a lexical system and a semantic one ("fuse": [a, b])
+Every system belongs to a family of queries.json, and every family is one of the retrieval
+pipelines of the course slides ("Information Retrieval Pipelines"); the slide number is in its key:
+
+    mode        slide  pipeline                              code
+    (none)        1    BM25 baseline (and its ablation)      Solr parameters, search()
+    "synonyms"    2    Query reformulation (thesaurus)       synonyms.py + synonyms.txt
+    "prf"         3    Pseudo-relevance feedback             prf.py
+    "semantic"   7+8   Dense retrieval, multi-vector docs    semantic.py (q_nl, or "query": "q";
+                                                             "aggregation": max, mean or sum3)
+    "hybrid"     11    Hybrid retrieval (RRF)                semantic.rrf ("fuse": [a, b], "rrf_k")
+    "rerank"     13    Cross-encoder re-ranking              rerank.py (top "depth" of "base")
+
+The relevance judgements (slide 18 for the LLM ones) are in qrels/ and llm_judge.py.
+run() is also used by the web application (webapp.py), with any query and filters.
 Run with system names as arguments to run only those (e.g. search.py semantic hybrid).
 
 Outputs:
     results/<system>.json   - top 10 ids per need, in rank order
+    results/expansions/<system>.json - terms added to each query by prf and synonyms systems
     qrels/<need>.csv        - one row per retrieved document; fill the 'relevant' column with 1 or 0.
                               Judgements already made are kept, new documents are appended.
 """
@@ -17,7 +29,10 @@ import sys
 import urllib.parse
 import urllib.request
 
+import prf
+import rerank
 import semantic
+import synonyms
 
 SOLR = 'http://localhost:8983/solr/{core}/select'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,14 +41,17 @@ SNIPPET_FIELDS = 'summary,background,qualifying,race,post_race,other,biography,h
 
 
 def search(params: dict, need: dict, rows: int = TOP) -> list:
+    """BM25 search of need['q'] with the Solr parameters of a lexical system: [{id, title, score, snippet}].
+    need['type'] (if any) filters by document type, need['filters'] (if any) adds more Solr filters."""
     params = dict(params)
     filter_type = params.pop('filter_type', True)  # the baselines search the whole collection
     core = params.pop('core', 'f1')  # the schemaless baseline has its own core
-    query = {**params, 'q': need['q'], 'fl': 'id,title,score',
-             'rows': rows, 'hl': 'true', 'hl.fl': SNIPPET_FIELDS, 'hl.snippets': 2,
-             'hl.fragsize': 160, 'hl.method': 'unified'}
-    if filter_type:
-        query['fq'] = f'type:{need["type"]}'
+    query = [*params.items(), ('q', need['q']), ('fl', 'id,title,score'),
+             ('rows', rows), ('hl', 'true'), ('hl.fl', SNIPPET_FIELDS), ('hl.snippets', 2),
+             ('hl.fragsize', 160), ('hl.method', 'unified')]
+    if filter_type and need.get('type'):
+        query.append(('fq', f'type:{need["type"]}'))
+    query += [('fq', f) for f in need.get('filters', [])]
     with urllib.request.urlopen(f'{SOLR.format(core=core)}?{urllib.parse.urlencode(query)}') as response:
         data = json.load(response)
     docs = data['response']['docs']
@@ -45,16 +63,42 @@ def search(params: dict, need: dict, rows: int = TOP) -> list:
     return docs
 
 
+EXPANSIONS = {}  # system -> need -> terms added to its query
+
+
+def expand_query(systems: dict, name: str, need: dict) -> tuple:
+    """Slides 2 and 3: the rewritten keyword query of a "synonyms" or "prf" system, and the added terms."""
+    params = systems[name]
+    if params['mode'] == 'synonyms':
+        return synonyms.expand(need['q'], params.get('weight', 0.5))
+    feedback = run(systems, params['base'], need, params.get('docs', 10))  # first pass, assumed relevant
+    query, added = prf.expand(need['q'], [doc['id'] for doc in feedback], terms=params.get('terms', 10),
+                              min_docs=params.get('min_docs', 3), weight=params.get('weight', 0.5))
+    return query, [f'{term}^{boost}' for term, boost in added]
+
+
 def run(systems: dict, name: str, need: dict, rows: int = TOP) -> list:
-    """Top documents of one system for one need, whatever its mode."""
+    """Top documents of one system for one need, whatever its mode.
+    need: {'q': keyword query, 'q_nl': natural-language query, 'type': document type or None,
+           'filters': optional extra Solr filters for the lexical searches}."""
     params = systems[name]
     mode = params.get('mode')
     if mode == 'semantic':
-        doc_type = need['type'] if params.get('filter_type', True) else None
-        return semantic.semantic_search(need['q_nl'], doc_type, params.get('section'), rows)
+        doc_type = need.get('type') if params.get('filter_type', True) else None
+        return semantic.semantic_search(need[params.get('query', 'q_nl')], doc_type, params.get('section'),
+                                        rows, params.get('aggregation', 'max'))
     if mode == 'hybrid':
         depth = params.get('depth', 100)
-        return semantic.rrf([run(systems, s, need, depth) for s in params['fuse']], rows)
+        return semantic.rrf([run(systems, s, need, depth) for s in params['fuse']], rows,
+                            params.get('rrf_k', semantic.RRF_K))
+    if mode == 'rerank':
+        candidates = run(systems, params['base'], need, params.get('depth', 50))
+        return rerank.rerank(need['q_nl'], candidates, rows)
+    if mode in ('prf', 'synonyms'):
+        query, added = expand_query(systems, name, need)
+        if 'id' in need:
+            EXPANSIONS.setdefault(name, {})[need['id']] = added
+        return search(systems[params['base']], {**need, 'q': query}, rows)
     return search(params, need, rows)
 
 
@@ -91,6 +135,10 @@ if __name__ == '__main__':
         with open(os.path.join(HERE, 'results', f'{system}.json'), 'w', encoding='utf-8') as file:
             json.dump(results, file, indent=2)
         print(f'{system}: {len(results)} needs -> results/{system}.json')
+        if system in EXPANSIONS:
+            os.makedirs(os.path.join(HERE, 'results', 'expansions'), exist_ok=True)
+            with open(os.path.join(HERE, 'results', 'expansions', f'{system}.json'), 'w', encoding='utf-8') as file:
+                json.dump(EXPANSIONS[system], file, indent=2, ensure_ascii=False)
 
     for need in config['needs']:
         missing = update_qrels(need['id'], retrieved[need['id']])

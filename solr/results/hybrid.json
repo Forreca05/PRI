@@ -42,10 +42,10 @@
     "race_2016_03",
     "race_2025_19",
     "race_2016_06",
+    "race_2002_03",
     "race_1995_16",
     "race_2000_09",
-    "race_1988_06",
-    "race_2019_17"
+    "race_1988_06"
   ],
   "N5": [
     "race_1994_03",
@@ -76,8 +76,8 @@
     "driver_berger",
     "driver_michael_schumacher",
     "driver_pironi",
-    "driver_peter_walker",
     "driver_zanardi",
+    "driver_peter_walker",
     "driver_amon",
     "driver_jack_brabham",
     "driver_donnelly",

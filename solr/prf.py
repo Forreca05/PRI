@@ -1,0 +1,108 @@
+"""Pseudo-relevance feedback (individual exploration of José Ferreira).
+
+Slide 3 of the course slides "Information Retrieval Pipelines": BM25 first pass -> top documents
+assumed relevant -> expanded query (query + top terms) -> BM25 second pass.
+
+The keyword queries miss documents that describe the need with other words. Pseudo-relevance
+feedback takes those words from the collection itself: the top documents of a first search are
+assumed to be relevant, and the terms that are frequent in them but rare in the collection are
+added to the query (Rocchio-style expansion, with term selection by tf-idf):
+
+    1. the base system retrieves its top `docs` documents (the feedback set);
+    2. their text is analyzed by Solr with the same analyzer as the text fields (f1_text), so
+       candidate terms are stems, as in the index;
+    3. a candidate must appear in at least `min_docs` feedback documents (this discards names of
+       the drivers or races of a single document) and not already be in the query;
+    4. score(t) = sum over the feedback documents of tf(t, d) / |d|  *  log(N / df(t)),
+       with df(t) the number of documents of the collection that contain t;
+    5. the `terms` best terms are appended to the query with the boost weight * score / best score,
+       written in their most frequent surface form so that the query stays readable.
+
+The expanded query is then run with the parameters of the base system.
+"""
+import json
+import math
+import re
+import urllib.parse
+import urllib.request
+from collections import Counter
+
+SOLR = 'http://localhost:8983/solr/f1'
+TEXT_FIELDS = ['summary', 'background', 'qualifying', 'race', 'post_race', 'other',
+               'biography', 'history', 'layout', 'events']
+WORD = re.compile(r'^[a-z][a-z]+$')
+_analyzed = {}
+
+
+def post(path: str, params: dict) -> dict:
+    request = urllib.request.Request(f'{SOLR}/{path}', data=urllib.parse.urlencode(params).encode(),
+                                     headers={'Content-Type': 'application/x-www-form-urlencoded'})
+    with urllib.request.urlopen(request) as response:
+        return json.load(response)
+
+
+def analyze(text: str) -> list:
+    """(stem, surface form) of every token of text, as f1_text indexes it (one per position)."""
+    data = post('analysis/field', {'analysis.fieldtype': 'f1_text', 'analysis.fieldvalue': text, 'wt': 'json'})
+    stages = data['analysis']['field_types']['f1_text']['index']
+    tokens, seen = [], set()
+    for token in stages[-1]:  # output of the last filter (Porter stemmer)
+        if token['position'] in seen:  # accent folding keeps the original token at the same position
+            continue
+        seen.add(token['position'])
+        surface = text[token['start']:token['end']].lower().removesuffix("'s").removesuffix('’s')
+        tokens.append((token['text'], surface))
+    return tokens
+
+
+def document_tokens(doc_id: str) -> list:
+    if doc_id not in _analyzed:
+        doc = post('select', {'q': f'id:"{doc_id}"', 'fl': ','.join(TEXT_FIELDS), 'rows': 1})['response']['docs'][0]
+        _analyzed[doc_id] = analyze('\n'.join(doc.get(f, '') for f in TEXT_FIELDS if doc.get(f)))
+    return _analyzed[doc_id]
+
+
+def document_frequencies(stems: list) -> tuple:
+    """df of each stem in all_text, and the number of documents, with function queries."""
+    stems = [s for s in stems if "'" not in s]
+    df, n = {}, post('select', {'q': '*:*', 'rows': 0})['response']['numFound']
+    for start in range(0, len(stems), 200):
+        chunk = stems[start:start + 200]
+        fl = [f"t{i}:docfreq(all_text,'{s}')" for i, s in enumerate(chunk)]
+        doc = post('select', {'q': '*:*', 'rows': 1, 'fl': ','.join(fl)})['response']['docs'][0]
+        df.update({s: doc[f't{i}'] for i, s in enumerate(chunk)})
+    return df, n
+
+
+def expansion_terms(query: str, feedback_ids: list, terms: int = 10, min_docs: int = 3,
+                    weight: float = 0.5) -> list:
+    """[(surface form, boost)] of the best expansion terms for the query."""
+    in_query = {stem for stem, _ in analyze(query)}
+    weights, docs_with, surfaces = Counter(), Counter(), {}
+    for doc_id in feedback_ids:
+        tokens = document_tokens(doc_id)
+        counts = Counter(stem for stem, _ in tokens)
+        for stem, surface in tokens:
+            surfaces.setdefault(stem, Counter())[surface] += 1
+        for stem, tf in counts.items():
+            weights[stem] += tf / len(tokens)
+            docs_with[stem] += 1
+    candidates = [s for s in weights
+                  if docs_with[s] >= min_docs and s not in in_query and WORD.match(s)]
+    df, n = document_frequencies(candidates)
+    scored = sorted(((weights[s] * math.log(n / df[s]), s) for s in candidates if df.get(s)), reverse=True)[:terms]
+    if not scored:
+        return []
+    best = scored[0][0]
+    result = []
+    for score, stem in scored:
+        surface = surfaces[stem].most_common(1)[0][0]
+        if WORD.match(surface):
+            result.append((surface, round(weight * score / best, 2)))
+    return result
+
+
+def expand(query: str, feedback_ids: list, **options) -> tuple:
+    """The query with the expansion terms appended, and the terms."""
+    added = expansion_terms(query, feedback_ids, **options)
+    return query + ' ' + ' '.join(f'{term}^{boost}' for term, boost in added), added

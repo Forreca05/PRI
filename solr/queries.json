@@ -17,6 +17,23 @@
             "pf2": "summary^4 qualifying^2 race^3 post_race^2 biography^3 history^3",
             "ps2": "3"
         },
+        "boosted_no_filter": {
+            "defType": "edismax",
+            "qf": "title^2 summary^3 background qualifying^2 race^2 post_race^2 other biography^2 history^2 layout events teams drivers",
+            "pf2": "summary^4 qualifying^2 race^3 post_race^2 biography^3 history^3",
+            "ps2": "3",
+            "filter_type": false
+        },
+        "boosted_no_weights": {
+            "defType": "edismax",
+            "qf": "title summary background qualifying race post_race other biography history layout events teams drivers",
+            "pf2": "summary qualifying race post_race biography history",
+            "ps2": "3"
+        },
+        "boosted_no_proximity": {
+            "defType": "edismax",
+            "qf": "title^2 summary^3 background qualifying^2 race^2 post_race^2 other biography^2 history^2 layout events teams drivers"
+        },
         "semantic_summary": {
             "mode": "semantic",
             "section": "summary"
@@ -24,51 +41,182 @@
         "semantic": {
             "mode": "semantic"
         },
+        "semantic_mean": {
+            "mode": "semantic",
+            "aggregation": "mean"
+        },
+        "semantic_sum": {
+            "mode": "semantic",
+            "aggregation": "sum3"
+        },
+        "semantic_keywords": {
+            "mode": "semantic",
+            "query": "q"
+        },
         "hybrid": {
             "mode": "hybrid",
             "fuse": ["boosted", "semantic"],
             "depth": 100
+        },
+        "hybrid_summary": {
+            "mode": "hybrid",
+            "fuse": ["boosted", "semantic_summary"],
+            "depth": 100
+        },
+        "rerank": {
+            "mode": "rerank",
+            "base": "boosted",
+            "depth": 50
+        },
+        "rerank_d20": {
+            "mode": "rerank",
+            "base": "boosted",
+            "depth": 20
+        },
+        "rerank_hybrid": {
+            "mode": "rerank",
+            "base": "hybrid",
+            "depth": 50
+        },
+        "prf": {
+            "mode": "prf",
+            "base": "boosted",
+            "docs": 10,
+            "terms": 10,
+            "min_docs": 3,
+            "weight": 0.5
+        },
+        "prf_docs5": {
+            "mode": "prf",
+            "base": "boosted",
+            "docs": 5,
+            "terms": 10,
+            "min_docs": 2,
+            "weight": 0.5
+        },
+        "prf_terms20": {
+            "mode": "prf",
+            "base": "boosted",
+            "docs": 10,
+            "terms": 20,
+            "min_docs": 3,
+            "weight": 0.5
+        },
+        "synonyms": {
+            "mode": "synonyms",
+            "base": "boosted",
+            "weight": 0.5
+        },
+        "synonyms_full": {
+            "mode": "synonyms",
+            "base": "boosted",
+            "weight": 1
+        }
+    },
+    "families": {
+        "s01_bm25": {
+            "slide": "1", "pipeline": "BM25 baseline", "author": null,
+            "description": "Keyword search with BM25 over the inverted index. Boosted, the best setup of the previous evaluation, weights the sections of each document, adds a bonus for words that appear close together and filters by document type; it is the reference for every exploration.",
+            "systems": {"boosted": "Boosted", "simple": "Baseline", "schemaless": "Schemaless"}
+        },
+        "s01_bm25_ablation": {
+            "slide": "1", "pipeline": "BM25 baseline: ablation of Boosted", "author": null,
+            "description": "Boosted with one component removed at a time, to see which of them explains its results.",
+            "systems": {"boosted_no_filter": "Boosted, no type filter", "boosted_no_weights": "Boosted, no field weights",
+                        "boosted_no_proximity": "Boosted, no proximity"}
+        },
+        "s02_query_reformulation": {
+            "slide": "2", "pipeline": "Query reformulation (thesaurus)", "author": "Emilie Kernivinen",
+            "description": "Before the BM25 search, the query is rewritten with a hand-made Formula One thesaurus (synonyms.txt): each word or phrase that belongs to a group of synonyms brings the other members of the group, with a lower weight.",
+            "systems": {"synonyms": "Thesaurus (weight 0.5)", "synonyms_full": "Thesaurus (weight 1)"}
+        },
+        "s03_prf": {
+            "slide": "3", "pipeline": "Pseudo-relevance feedback", "author": "José Ferreira",
+            "description": "A first BM25 search is run and its top documents are assumed to be relevant; the words that are frequent in them but rare in the collection are added to the query, and a second BM25 search gives the results.",
+            "systems": {"prf": "PRF (10 docs, 10 terms)", "prf_docs5": "PRF (5 docs)", "prf_terms20": "PRF (20 terms)"}
+        },
+        "s07_s08_dense": {
+            "slide": "7 + 8", "pipeline": "Dense retrieval (bi-encoder) with multi-vector documents", "author": "João Ferreira",
+            "description": "The query and every passage of every document are encoded as vectors by the same model (all-MiniLM-L6-v2); Solr finds the nearest passages (kNN, HNSW) and each document is scored by its passages (by default, its best one).",
+            "systems": {"semantic": "Semantic (max)", "semantic_summary": "Semantic (summary)", "semantic_mean": "Semantic (mean)",
+                        "semantic_sum": "Semantic (sum of 3 best)", "semantic_keywords": "Semantic (keyword query)"}
+        },
+        "s11_hybrid": {
+            "slide": "11", "pipeline": "Hybrid retrieval", "author": "João Ferreira",
+            "description": "The BM25 ranking of Boosted and the dense ranking are fused with Reciprocal Rank Fusion: each document scores 1/(60 + its rank) in each list.",
+            "systems": {"hybrid": "Hybrid", "hybrid_summary": "Hybrid (summary)"}
+        },
+        "s13_cross_encoder": {
+            "slide": "13", "pipeline": "Cross-encoder re-ranking", "author": "João Marques",
+            "description": "The top documents of a first search are re-scored by a cross-encoder (ms-marco-MiniLM-L6-v2) that reads the query and each passage together; each document takes the score of its best passage.",
+            "systems": {"rerank": "Re-rank Boosted (top 50)", "rerank_d20": "Re-rank Boosted (top 20)", "rerank_hybrid": "Re-rank Hybrid (top 50)"}
         }
     },
     "needs": [
         {"id": "N1",  "type": "race",    "need": "Races decided by a pit-stop or tyre strategy",
          "q": "\"pit stop\" strategy undercut tyres \"two-stop\" \"one-stop\" gamble",
-         "q_nl": "Races where the winner was decided by the pit stop or tyre strategy"},
+         "q_nl": "Races where the winner was decided by the pit stop or tyre strategy",
+         "relevant": "The text says the pit-stop or tyre strategy (number or timing of stops, tyre choice, an undercut) was decisive for who won.",
+         "not_relevant": "Routine pit stops only, or a strategy that changed positions outside the fight for the victory."},
         {"id": "N2",  "type": "race",    "need": "Wet races with a surprising result",
          "q": "rain wet surprise shock unexpected \"first win\" \"only three\"",
-         "q_nl": "Races held in the rain or in wet conditions that ended with a surprising result"},
+         "q_nl": "Races held in the rain or in wet conditions that ended with a surprising result",
+         "relevant": "Rain or wet conditions are mentioned and the result is described as unusual (first win, small team, very few finishers).",
+         "not_relevant": "A wet race won by the favorite, or a surprising result unrelated to the weather."},
         {"id": "N3",  "type": "race",    "need": "Safety car periods that changed the result",
          "q": "\"safety car\" \"under the safety car\"~2 controversial \"lost the lead\"~3 \"wiped out\"~2 \"lead was\"~2 advantage benefited \"pitted under\"~3 \"cost him\"~2",
-         "q_nl": "Races where a safety car period changed who won the race"},
+         "q_nl": "Races where a safety car period changed who won the race",
+         "relevant": "The safety car clearly affected the final order or the fight for the victory, or its use was controversial.",
+         "not_relevant": "The safety car is only mentioned in passing, with no effect on the result."},
         {"id": "N4",  "type": "race",    "need": "Collisions between teammates",
          "q": "\"collided with his teammate\"~4 \"collided with his team-mate\"~4 \"contact with his teammate\"~4 \"contact with his team-mate\"~4 \"teammates collided\"~3 \"team-mates collided\"~3 \"teammate collided\"~3 \"team-mate collided\"~3 \"the two cars collided\"~2",
-         "q_nl": "Races where two drivers from the same team collided with each other"},
+         "q_nl": "Races where two drivers from the same team collided with each other",
+         "relevant": "A collision or contact between two drivers of the same team during the race.",
+         "not_relevant": "Collisions between drivers of different teams; near misses."},
         {"id": "N5",  "type": "race",    "need": "Race weekends with a fatal accident",
          "q": "fatal accident killed died death",
-         "q_nl": "Grand Prix weekends in which a driver was killed in an accident"},
+         "q_nl": "Grand Prix weekends in which a driver was killed in an accident",
+         "relevant": "A death during the Grand Prix weekend (practice, qualifying or race).",
+         "not_relevant": "Deaths at other events mentioned only as context; serious accidents without fatalities."},
         {"id": "N6",  "type": "race",    "need": "Disqualifications for technical infringements",
          "q": "disqualified disqualification illegal underweight technical infringement excluded",
-         "q_nl": "Races where a car was disqualified for a technical infringement"},
+         "q_nl": "Races where a car was disqualified for a technical infringement",
+         "relevant": "A disqualification or exclusion from the race or qualifying for a technical reason.",
+         "not_relevant": "Disqualifications for behavior (ignoring a black flag, pushing the car) or time penalties."},
         {"id": "N7",  "type": "driver",  "need": "Drivers who returned after a serious injury",
          "q": "serious injury injured recovered returned comeback hospital burns",
-         "q_nl": "Drivers who came back to racing after recovering from a serious injury"},
+         "q_nl": "Drivers who came back to racing after recovering from a serious injury",
+         "relevant": "The biography describes a serious injury that interrupted the career and a return to racing.",
+         "not_relevant": "Injuries without a break in the career; injuries that ended it; fatal accidents."},
         {"id": "N8",  "type": "driver",  "need": "Drivers who succeeded at Le Mans or Indianapolis",
          "q": "\"Le Mans\" Indianapolis \"Indy 500\" won victory",
-         "q_nl": "Drivers who won or had success at the 24 Hours of Le Mans or the Indianapolis 500"},
+         "q_nl": "Drivers who won or had success at the 24 Hours of Le Mans or the Indianapolis 500",
+         "relevant": "The biography mentions a win or a notable result at Le Mans or the Indianapolis 500.",
+         "not_relevant": "Participation without a notable result; Le Mans mentioned for other reasons, such as the 1955 disaster."},
         {"id": "N9",  "type": "team",    "need": "Teams that collapsed for financial reasons",
          "q": "financial bankrupt bankruptcy debts administration collapsed funding liquidation",
-         "q_nl": "Teams that went bankrupt or collapsed because of financial problems"},
+         "q_nl": "Teams that went bankrupt or collapsed because of financial problems",
+         "relevant": "The team history describes a withdrawal or collapse caused by financial difficulties.",
+         "not_relevant": "Teams sold or renamed without a financial crisis; financial problems the team overcame."},
         {"id": "N10", "type": "team",    "need": "Technical innovations that were later banned",
          "q": "innovation banned outlawed prohibited \"fan car\" \"six-wheeled\" \"ground effect\"",
-         "q_nl": "Teams that introduced a technical innovation that was later banned by the rules"},
+         "q_nl": "Teams that introduced a technical innovation that was later banned by the rules",
+         "relevant": "The team created or pioneered a technical solution that was later banned.",
+         "not_relevant": "General bans that affected every team equally, such as the end of turbo engines in 1989; innovations never banned."},
         {"id": "N11", "type": "team",    "need": "Teams that were renamed or taken over by another company",
          "q": "renamed rebranded \"taken over\" takeover bought purchased acquired sold",
-         "q_nl": "Teams that were renamed or taken over by another company"},
+         "q_nl": "Teams that were renamed or taken over by another company",
+         "relevant": "The team changed its name after being sold, or was acquired by another company or owner.",
+         "not_relevant": "Changes of sponsor or engine only; teams that simply closed."},
         {"id": "N12", "type": "circuit", "need": "Circuits whose layout was changed after a serious accident",
          "q": "accident crash fatal death chicane redesigned modified safety layout changed altered",
-         "q_nl": "Circuits whose layout was changed after a serious or fatal accident"},
+         "q_nl": "Circuits whose layout was changed after a serious or fatal accident",
+         "relevant": "The text links a change to the layout (a chicane, a redesigned corner, a shorter track) to a serious accident.",
+         "not_relevant": "Accidents without a layout change; changes for commercial or length reasons."},
         {"id": "N13", "type": "circuit", "need": "Circuits that drivers boycotted or considered too dangerous",
          "q": "boycott boycotted refused dangerous unsafe \"safety concerns\" protest criticized drivers",
-         "q_nl": "Circuits that drivers boycotted or considered too dangerous to race on"}
+         "q_nl": "Circuits that drivers boycotted or considered too dangerous to race on",
+         "relevant": "Drivers or teams boycotted or refused to race at the circuit for safety reasons, or considered it too dangerous.",
+         "not_relevant": "Political or contractual boycotts; accidents mentioned without criticism of the circuit's safety."}
     ]
 }

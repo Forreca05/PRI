@@ -1,0 +1,50 @@
+# Formula One domain thesaurus, in the format of Solr's synonyms.txt:
+# each line is a group of equivalent expressions, separated by commas.
+# Used by synonyms.py to expand the keyword queries (query-time expansion).
+# Groups describe how Wikipedia writes about motor racing, not single information needs.
+
+# People and teams
+teammate, team-mate, team mate, stablemate
+# Incidents
+collided, crashed, tangled, clashed, made contact
+collision, crash, accident, shunt, tangle, contact
+killed, died, death, fatal, fatally, lost his life, perished
+injury, injuries, injured, fractured, broken leg, broken legs
+burns, burned, burnt
+hospital, hospitalised, hospitalized
+# Return and recovery
+returned, return, comeback, came back, recovered, recovery
+# Race events
+pit stop, pit-stop, pitstop
+tyres, tires
+strategy, tactics, tactical, gamble
+one-stop, one stop
+two-stop, two stop
+undercut, overcut
+safety car, pace car, neutralised, neutralized
+rain, wet, downpour, shower, showers, drizzle, damp, rainfall
+surprise, surprising, shock, upset, unexpected, unexpectedly, stunning
+first win, maiden win, first victory, maiden victory
+won, victory, win, triumph
+# Rules and penalties
+disqualified, disqualification, excluded, exclusion, stripped
+illegal, irregular, infringement, breach, underweight
+banned, ban, outlawed, prohibited, forbidden
+innovation, innovative, pioneered, revolutionary, novel
+fan car, brabham bt46b
+six-wheeled, six-wheeler, six wheels
+ground effect, ground-effect, venturi
+# Business
+financial, finances, funding, money, budget, sponsorship
+bankrupt, bankruptcy, insolvent, insolvency, administration, receivership, liquidation, debts, folded, collapsed
+renamed, rebranded, became known as, name change
+taken over, takeover, bought, purchased, acquired, sold, buyout, acquisition
+# Circuits and safety
+redesigned, modified, altered, changed, reprofiled, revised
+chicane, chicanes
+dangerous, unsafe, hazardous, perilous
+boycott, boycotted, withdrew, refused to race, strike
+protest, protested, criticised, criticized, complained
+# Other events
+le mans, 24 hours of le mans
+indy 500, indianapolis 500, indianapolis

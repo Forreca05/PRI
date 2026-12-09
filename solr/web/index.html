@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=4">
-  <script src="/app.js?v=5" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=6">
+  <script src="/app.js?v=6" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -50,14 +50,14 @@
         <label>RANKING
           <select id="system">
             <option value="boosted">Boosted</option>
-            <option value="simple">Baseline</option>
-            <option value="schemaless">Schemaless</option>
           </select>
         </label>
         <label class="toggle">
-          <input id="compare" type="checkbox"> COMPARE ALL
+          <input id="compare" type="checkbox"> COMPARE VARIANTS
         </label>
       </div>
+
+      <div id="pipeline-note" class="pipeline-note" hidden></div>
 
       <div id="examples" class="quick-searches" hidden>
         <span>TRY AN INFORMATION NEED</span>
@@ -66,6 +66,7 @@
 
     <section class="results-section" aria-live="polite">
       <p id="correction" class="correction" hidden></p>
+      <div id="expansion" class="expansion" hidden></div>
       <div id="type-counts" class="type-counts" hidden></div>
       <div id="results-heading" class="results-heading"></div>
       <p id="message" class="message">Search the archive to explore more than 2,000 F1 documents.</p>

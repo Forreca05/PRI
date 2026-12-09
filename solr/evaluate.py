@@ -3,16 +3,34 @@
 Relevant documents are those judged 1 among everything retrieved by any system (pooling),
 so recall is relative to that pool.
 
+Judgements (option --qrels):
+    combined (default) - the human judgement of a document (qrels/N*.csv) when there is one,
+                         otherwise the LLM judgement (qrels/llm.csv, made by llm_judge.py, slide 18)
+    human              - only the human judgements (a document nobody judged counts as not relevant)
+    llm                - only the LLM judgements
+
+Figures are named after the families of queries.json, whose keys carry the number of the slide of
+the course slides "Information Retrieval Pipelines" (e.g. pr_s13_cross_encoder.png for slide 13).
+
 Outputs:
     results/metrics.csv          - P@10, AP and nDCG@10 per need and system; means per system
     results/significance.csv     - paired randomization test of the AP of each system against REFERENCE
-    results/precision_recall.png - interpolated precision-recall curve of each system
+    results/judgements.csv       - relevance of the top 10 of each system and need, in rank order,
+                                   e.g. RNRrnNRNNN: R/N judged by people, r/n by the LLM, ? not judged
+    results/llm_agreement.json, llm_disagreements.csv - Cohen's kappa between people and the LLM
+    results/precision_recall.png - interpolated precision-recall curves of the main systems (OVERVIEW)
+    results/precision_recall_by_type.png, ap_per_need.png - the same systems by document type and need
+    results/pr_<family>.png      - precision-recall curves of each family of GROUPS (explorations, ablations)
+    results/ap_heatmap.png       - AP of every system on every need
 """
+import argparse
 import csv
 import json
 import math
 import os
 import random
+
+import llm_judge
 
 import matplotlib
 matplotlib.use('Agg')
@@ -23,22 +41,48 @@ TOP = 10
 RECALL_LEVELS = [i / 10 for i in range(11)]
 REFERENCE = 'boosted'          # every other system is tested against this one
 PERMUTATIONS = 10000
-LABELS = {'schemaless': 'Schemaless', 'simple': 'Baseline', 'boosted': 'Boosted',
-          'semantic_summary': 'Semantic (summary)', 'semantic': 'Semantic', 'hybrid': 'Hybrid'}
-COLORS = {'schemaless': '#8a8984', 'simple': '#2a78d6', 'boosted': '#eb6834',
-          'semantic_summary': '#9b7fd1', 'semantic': '#5b3fa8', 'hybrid': '#1f9e6e'}
-MARKERS = {'schemaless': '^', 'simple': 'o', 'boosted': 's', 'semantic_summary': 'v', 'semantic': 'D',
-           'hybrid': 'P'}
-EXTRA_COLORS = ['#c9a227', '#d6457a', '#3aa6b9', '#7a5c3e']
+# Identity of each system in the figures: label, and color and marker inside each figure.
+# The reference (boosted) is always dark gray; each exploration keeps its color in the overview
+# figure, and its variants take further slots of the categorical palette (validated per figure).
+LABELS = {}  # filled from the families of queries.json
+REFERENCE_STYLE = ('#3d3d3a', 's')
+BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED = (
+    '#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647')
+OVERVIEW = {'simple': ('#a3a29d', 'o'), 'boosted': REFERENCE_STYLE, 'semantic': (BLUE, 'D'), 'hybrid': (ORANGE, 'P'),
+            'rerank': (AQUA, 'X'), 'prf': (YELLOW, 'v'), 'synonyms': (MAGENTA, '*')}
+GROUPS = {  # one figure per family of queries.json (the key carries the slide number)
+    's01_bm25': {'schemaless': (RED, '^'), 'simple': ('#a3a29d', 'o'), 'boosted': REFERENCE_STYLE},
+    's01_bm25_ablation': {'boosted': REFERENCE_STYLE, 'boosted_no_filter': (GREEN, 'v'),
+                          'boosted_no_weights': (VIOLET, '<'), 'boosted_no_proximity': (RED, '>')},
+    's02_query_reformulation': {'boosted': REFERENCE_STYLE, 'synonyms': (MAGENTA, '*'), 'synonyms_full': (GREEN, 'v')},
+    's03_prf': {'boosted': REFERENCE_STYLE, 'prf': (YELLOW, 'v'), 'prf_docs5': (GREEN, '<'), 'prf_terms20': (VIOLET, '>')},
+    's07_s08_dense': {'boosted': REFERENCE_STYLE, 'semantic': (BLUE, 'D'), 'semantic_summary': (GREEN, 'v'),
+                      'semantic_mean': (VIOLET, '<'), 'semantic_sum': (RED, '>'), 'semantic_keywords': (YELLOW, 'h')},
+    's11_hybrid': {'boosted': REFERENCE_STYLE, 'semantic': (BLUE, 'D'), 'hybrid_summary': (VIOLET, '<'),
+                   'hybrid': (ORANGE, 'P')},
+    's13_cross_encoder': {'boosted': REFERENCE_STYLE, 'rerank': (AQUA, 'X'), 'rerank_d20': (GREEN, 'v'),
+                          'rerank_hybrid': (VIOLET, '<')},
+}
+HEAT = ['#ffffff', '#cce3fd', '#84b9f3', '#338ced', '#2370cd', '#1757ac', '#0e3d7e']  # sequential, one hue
 INK, MUTED, AXIS, GRID = '#0b0b0b', '#52514e', '#8a8984', '#e6e5e0'
 
 
-def read_qrels() -> dict:
-    qrels = {}
-    for name in sorted(os.listdir(os.path.join(HERE, 'qrels'))):
-        with open(os.path.join(HERE, 'qrels', name), encoding='utf-8') as file:
-            qrels[name.removesuffix('.csv')] = {row['id']: row['relevant'].strip() for row in csv.DictReader(file)}
-    return qrels
+def read_qrels(source: str = 'combined') -> tuple:
+    """need -> {document id: '1' | '0' | ''}, and need -> {ids whose judgement came from the LLM}."""
+    human, llm = llm_judge.read_human(), llm_judge.read_llm()
+    if source == 'human':
+        return human, {}
+    qrels, from_llm = {}, {}
+    for need, docs in human.items():
+        qrels[need] = {}
+        for doc_id, label in docs.items():
+            if source == 'combined' and label in ('0', '1'):
+                qrels[need][doc_id] = label
+            else:
+                qrels[need][doc_id] = llm.get(need, {}).get(doc_id, '')
+                if qrels[need][doc_id]:
+                    from_llm.setdefault(need, set()).add(doc_id)
+    return qrels, from_llm
 
 
 def average_precision(ranking: list, relevant: set) -> float:
@@ -76,15 +120,27 @@ def interpolated_curve(ranking: list, relevant: set) -> list:
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='Evaluates every system of results/ against qrels/.')
+    parser.add_argument('--qrels', choices=['combined', 'human', 'llm'], default='combined',
+                        help='which judgements to use (default: human, and the LLM where nobody judged)')
+    args = parser.parse_args()
     with open(os.path.join(HERE, 'queries.json'), encoding='utf-8') as file:
         config = json.load(file)
+    for family in config['families'].values():
+        LABELS.update(family['systems'])
     needs = [need['id'] for need in config['needs']]
     systems = [s for s in config['systems']
                if os.path.exists(os.path.join(HERE, 'results', f'{s}.json'))]
-    for i, s in enumerate(x for x in systems if x not in COLORS):
-        COLORS[s], MARKERS[s] = EXTRA_COLORS[i % len(EXTRA_COLORS)], 'X'
+    for s in systems:
         LABELS.setdefault(s, s.replace('_', ' ').capitalize())
-    qrels = read_qrels()
+    qrels, from_llm = read_qrels(args.qrels)
+    judged = sum(label in ('0', '1') for docs in qrels.values() for label in docs.values())
+    by_llm = sum(len(ids) for ids in from_llm.values())
+    print(f'Judgements: {args.qrels}, {judged} documents judged ({judged - by_llm} by people, {by_llm} by the LLM)')
+    if llm_judge.read_llm():
+        result = llm_judge.agreement(llm_judge.read_human(), llm_judge.read_llm())
+        llm_judge.report(result)
+        llm_judge.write_agreement(result)
 
     unjudged = {n: [d for d, r in qrels.get(n, {}).items() if r not in ('0', '1')] for n in needs}
     if any(unjudged.values()):
@@ -109,6 +165,25 @@ if __name__ == '__main__':
         p10s = [r['P@10'] for r in rows if r['system'] == system]
         rows.append({'system': system, 'need': 'MAP', 'P@10': sum(p10s) / len(p10s), 'AP': sum(aps) / len(aps),
                      'nDCG@10': sum(ndcgs) / len(ndcgs)})
+
+    judgements = []
+    for system in systems:
+        with open(os.path.join(HERE, 'results', f'{system}.json'), encoding='utf-8') as file:
+            results = json.load(file)
+        for need in needs:
+            marks = ''.join({'1': 'R', '0': 'N'}.get(qrels.get(need, {}).get(d), '?') for d in results[need][:TOP])
+            llm_ids = from_llm.get(need, set())
+            judgements.append({'system': system, 'need': need,
+                               'top10': ''.join(m.lower() if d in llm_ids else m
+                                                for m, d in zip(marks, results[need][:TOP]))})
+    with open(os.path.join(HERE, 'results', 'judgements.csv'), 'w', newline='', encoding='utf-8') as file:
+        writer = csv.DictWriter(file, fieldnames=['system', 'need', 'top10'])
+        writer.writeheader()
+        writer.writerows(judgements)
+    missing = {s: sum(j['top10'].count('?') for j in judgements if j['system'] == s) for s in systems}
+    if any(missing.values()):
+        print('Unjudged documents in the top 10 of each system (out of '
+              f'{TOP * len(needs)}): ' + ', '.join(f'{s} {m}' for s, m in missing.items() if m))
 
     with open(os.path.join(HERE, 'results', 'metrics.csv'), 'w', newline='', encoding='utf-8') as file:
         writer = csv.DictWriter(file, fieldnames=['system', 'need', 'P@10', 'AP', 'nDCG@10'])
@@ -152,56 +227,93 @@ if __name__ == '__main__':
     def mean_curve(per_need):
         return [sum(c[i] for c in per_need) / len(per_need) for i in range(len(RECALL_LEVELS))]
 
-    def draw_curves(ax, per_system):
-        for system, per_need in per_system.items():
-            ax.plot(RECALL_LEVELS, mean_curve(per_need), color=COLORS[system], linewidth=2,
-                    marker=MARKERS[system], markersize=5, label=LABELS[system])
+    def draw_curves(ax, styles):
+        for system, (color, marker) in styles.items():
+            ax.plot(RECALL_LEVELS, mean_curve(curves[system]), color=color, linewidth=2,
+                    marker=marker, markersize=5, label=LABELS[system],
+                    markeredgecolor='white', markeredgewidth=0.8, zorder=3 if color != REFERENCE_STYLE[0] else 2)
         ax.set_ylim(0, 1.05)
         ax.set_xlim(-0.02, 1.02)
         ax.grid(axis='y', color=GRID, linewidth=0.6)
         ax.set_axisbelow(True)
 
-    # Average curve over all needs
-    fig, ax = plt.subplots(figsize=(4.2, 3.2))
-    draw_curves(ax, curves)
-    ax.set_xlabel('Recall')
-    ax.set_ylabel('Interpolated precision')
-    ax.legend(frameon=False)
-    fig.tight_layout()
-    fig.savefig(os.path.join(HERE, 'results', 'precision_recall.png'), dpi=200)
-    plt.close(fig)
+    def available(styles):
+        return {s: style for s, style in styles.items() if s in curves}
+
+    def pr_figure(styles, path, size=(4.2, 3.2)):
+        fig, ax = plt.subplots(figsize=size)
+        draw_curves(ax, styles)
+        ax.set_xlabel('Recall')
+        ax.set_ylabel('Interpolated precision')
+        ax.legend(frameon=False, fontsize=7.5)
+        fig.tight_layout()
+        fig.savefig(os.path.join(HERE, 'results', path), dpi=200)
+        plt.close(fig)
+
+    overview = available(OVERVIEW)
+    pr_figure(overview, 'precision_recall.png', (4.6, 3.4))
+    for group, styles in GROUPS.items():
+        if len(available(styles)) > 1:
+            pr_figure(available(styles), f'pr_{group}.png')
 
     # Average curve by document type
     types = {need['id']: need['type'] for need in config['needs']}
     order = ['race', 'driver', 'team', 'circuit']
     fig, axes = plt.subplots(1, 4, figsize=(10, 2.6), sharey=True)
+    all_curves = curves
     for ax, doc_type in zip(axes, order):
         idx = [i for i, n in enumerate(needs) if types[n] == doc_type]
-        draw_curves(ax, {s: [c[i] for i in idx] for s, c in curves.items()})
+        curves = {s: [c[i] for i in idx] for s, c in all_curves.items()}
+        draw_curves(ax, overview)
         ax.set_title(f'{doc_type.capitalize()}s ({", ".join(needs[i] for i in idx)})'
                      if len(idx) <= 3 else f'{doc_type.capitalize()}s (N1–N6)', fontsize=9, color=INK)
         ax.set_xlabel('Recall')
+    curves = all_curves
     axes[0].set_ylabel('Interpolated precision')
-    axes[0].legend(frameon=False, loc='lower left')
+    axes[0].legend(frameon=False, loc='lower left', fontsize=7)
     fig.tight_layout()
     fig.savefig(os.path.join(HERE, 'results', 'precision_recall_by_type.png'), dpi=200)
     plt.close(fig)
 
-    # AP of each need
-    fig, ax = plt.subplots(figsize=(4.2 if len(systems) <= 3 else 7, 2.3))
-    width = 0.8 / len(systems)
-    for k, system in enumerate(systems):
-        values = [next(r['AP'] for r in rows if r['system'] == system and r['need'] == n) for n in needs]
-        offset = (k - (len(systems) - 1) / 2) * width
-        ax.bar([i + offset for i in range(len(needs))], values, width, color=COLORS[system],
-               label=LABELS[system])
+    def ap_of(system, need):
+        return next(r['AP'] for r in rows if r['system'] == system and r['need'] == need)
+
+    # AP of each need, main systems
+    fig, ax = plt.subplots(figsize=(7.2, 2.4))
+    width = 0.84 / len(overview)
+    for k, (system, (color, _)) in enumerate(overview.items()):
+        offset = (k - (len(overview) - 1) / 2) * width
+        ax.bar([i + offset for i in range(len(needs))], [ap_of(system, n) for n in needs], width * 0.85,
+               color=color, label=LABELS[system])
     ax.set_xticks(range(len(needs)), needs, fontsize=8)
     ax.set_ylabel('Average precision')
     ax.set_ylim(0, 1)
     ax.grid(axis='y', color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
-    ax.legend(frameon=False, ncol=len(systems), loc='upper left', fontsize=8)
+    ax.legend(frameon=False, ncol=4, loc='upper left', fontsize=7)
     fig.tight_layout()
     fig.savefig(os.path.join(HERE, 'results', 'ap_per_need.png'), dpi=200)
     plt.close(fig)
-    print('-> results/metrics.csv, significance.csv, precision_recall.png, precision_recall_by_type.png, ap_per_need.png')
+
+    # AP of every system on every need (sequential scale, values written in each cell)
+    from matplotlib.colors import LinearSegmentedColormap
+    columns = needs + ['MAP']
+    matrix = [[ap_of(s, c) for c in columns] for s in systems]
+    fig, ax = plt.subplots(figsize=(7.2, 0.26 * len(systems) + 0.8))
+    ax.imshow(matrix, cmap=LinearSegmentedColormap.from_list('ap', HEAT), vmin=0, vmax=1, aspect='auto')
+    for i, values in enumerate(matrix):
+        for j, value in enumerate(values):
+            ax.text(j, i, f'{value:.2f}', ha='center', va='center', fontsize=6.5,
+                    color='white' if value > 0.55 else INK, fontweight='bold' if j == len(needs) else 'normal')
+    ax.axvline(len(needs) - 0.5, color='white', linewidth=3)
+    ax.set_xticks(range(len(columns)), columns, fontsize=7.5)
+    ax.set_yticks(range(len(systems)), [LABELS[s] for s in systems], fontsize=7.5)
+    ax.tick_params(length=0)
+    ax.xaxis.tick_top()
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    fig.tight_layout()
+    fig.savefig(os.path.join(HERE, 'results', 'ap_heatmap.png'), dpi=200)
+    plt.close(fig)
+    print('-> results/metrics.csv, significance.csv, judgements.csv, precision_recall.png, '
+          'precision_recall_by_type.png, ap_per_need.png, ap_heatmap.png, pr_<family>.png')

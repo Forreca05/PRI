@@ -1,0 +1,1567 @@
+\documentclass[sigconf]{acmart}
+\usepackage{float}
+\graphicspath{{./}{../}}
+\usepackage{multicol}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{needspace}
+\captionsetup[table]{position=bottom}
+
+\setcopyright{none}
+\acmConference[G67]{PRI}{November 2026}{Porto, Portugal}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\acmYear{2026}
+\acmDOI{}
+\acmISBN{}
+
+
+% Marks text that still depends on results or decisions; remove before submitting
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\needheading}[1]{\par\medskip\noindent\textbf{#1}\par\nopagebreak\smallskip}
+\begin{document}
+
+\title{GRIDLY: A SEARCH SYSTEM OVER FORMULA ONE HISTORICAL ARCHIVES}
+
+\author{Emilie Kernivinen}
+\email{up202306154@up.pt}
+\affiliation{%
+  \institution{Faculty of Engineering - University of Porto}
+  \city{Porto}
+  \country{Portugal}}
+
+\author{João Marques}
+\email{up202307612@up.pt}
+\affiliation{%
+  \institution{Faculty of Engineering - University of Porto}
+  \city{Porto}
+  \country{Portugal}}
+
+\author{João Ferreira}
+\email{up202305204@up.pt}
+\affiliation{%
+  \institution{Faculty of Engineering - University of Porto}
+  \city{Porto}
+  \country{Portugal}}
+
+\author{José Ferreira}
+\email{up202305478@up.pt}
+\affiliation{%
+  \institution{Faculty of Engineering - University of Porto}
+  \city{Porto}
+  \country{Portugal}}
+
+\renewcommand{\shortauthors}{Emilie Kernivinen, João Marques, João Ferreira and José Ferreira}
+
+\renewcommand{\abstractname}{ABSTRACT}
+\begin{abstract}
+  Formula One history is split between structured data, such as results, and free text that explains them. We present Gridly, a search system that links Jolpica F1 records to English Wikipedia articles. A reproducible pipeline builds a collection of race, driver, team and circuit documents, indexed in Apache Solr. We compare lexical ranking setups on hand-judged information needs: a tailored schema, field weighting and filtering by type improve results, but needs depending on cause and effect remain hard for word-based search. We then add semantic retrieval over passage embeddings, a hybrid ranking that fuses it with the best lexical setup, and three further approaches, cross-encoder reranking, pseudo-relevance feedback and domain synonyms, and compare them on an extended pool of judgements. \todo{one sentence with the main result of the final system}
+\end{abstract}
+
+
+\begin{CCSXML}
+<ccs2012>
+<concept>
+<concept_id>10002951.10003317.10003325</concept_id>
+<concept_desc>Information systems~Information retrieval query processing</concept_desc>
+<concept_significance>100</concept_significance>
+</concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[100]{Information systems~Information retrieval query processing}
+
+\keywords{Formula One, Motorsport, Information Retrieval, Search System,
+  Semantic Search, Text Embeddings, Hybrid Retrieval,
+  Wikipedia, Jolpica F1, Data Preparation, Data Quality, Conceptual Model,
+  Collection Characterization, Apache Solr, BM25, Evaluation}
+
+\maketitle
+
+
+% =====================================================================
+\section{INTRODUCTION}
+Formula One is the highest class of single-seater motorsport, and its
+World Championship has been held every year since the first race in 1950
+\cite{f1history}. In more than seven decades, the sport has accumulated
+a very large historical record, with over a thousand races and hundreds
+of drivers, teams and circuits that have come and gone \cite{jolpica}.
+Interest in the sport has also grown in recent years: Formula 1 reports
+a global fanbase of 827 million in 2025, 63\% more than in 2018
+\cite{f1fans}, bringing many new followers who want to learn about its
+past but have no easy way to explore it.
+
+This history is available in two forms, which are rarely found together.
+Structured data, such as race results, retirement reasons and
+championship standings, is maintained by open projects like Jolpica F1
+\cite{jolpica}, the successor to the Ergast API. Free text, such as race
+reports, driver biographies and team histories, is found mainly in
+collaborative encyclopedias like Wikipedia \cite{wikipedia}. Each form
+answers different questions: the results show what happened, while the
+text explains why. Finding the races decided by a pit-stop or tyre strategy, for example, requires combining the results, which say who won, with the race report, which says how the strategy made the difference. Answering this kind of question is a task for an information retrieval system \cite{manning2008}, and it makes Formula One a good domain for one close to a real-world scenario.
+
+In this project, we present Gridly, a search system that integrates both
+types of information. We build a collection in which each race, driver,
+team and circuit is one document that joins its structured fields from
+Jolpica F1 with its text from Wikipedia, index it in Apache
+Solr~\cite{solr}, and evaluate three lexical retrieval setups on thirteen information needs that depend on the text, such as the one above. Since the hardest of these needs are expressed in the documents with words different from those of the query, we then add semantic retrieval based on text embeddings, combine it with lexical ranking, and explore three further approaches, so that each author explores one, before choosing the configuration of the final system.
+
+The remainder of this paper is organized as follows.
+Section~\ref{sec:dataset} describes the dataset, including its sources,
+preparation, quality, structure and characterization.
+Section~\ref{sec:needs} presents the search scenarios used to evaluate the
+system. Section~\ref{sec:ir} explains how the documents are indexed and
+searched and the three lexical setups we compare, and Section~\ref{sec:evaluation}
+evaluates them. Section~\ref{sec:semantic} presents semantic and hybrid
+retrieval, Section~\ref{sec:individual} the individual explorations, and
+Section~\ref{sec:extended} evaluates all approaches on the extended pool
+and describes the final system. Finally, Section~\ref{sec:conclusions}
+concludes and outlines future work.
+
+% =====================================================================
+\section{DATASET}
+\label{sec:dataset}
+
+\subsection{Data Origin and Description}
+\label{sec:sources}
+Two complementary sources were selected, which, when combined, cover the full history of
+the sport: the Jolpica F1 database and English Wikipedia.
+
+Table~\ref{tab:sources} characterizes both sources in their raw form. For Jolpica, rows and columns are summed over its 11 tables; for Wikipedia, each row corresponds to
+an article, and each column to a field stored for it.
+
+\begin{table}[ht]
+  \small
+  \begin{tabular}{llrrrr}
+    \toprule
+    Source & Format & Files & Rows & Columns & Size (MB) \\
+    \midrule
+    Jolpica F1 & CSV & 11 & 141029 & 110 & 7.30 \\
+    Wikipedia & JSON & 2225 & 2225 & 7 & 77.37 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Initial data sources characterization~\cite{jolpica,wikipedia}}
+  \label{tab:sources}
+\end{table}
+
+Jolpica F1~\cite{jolpica} is an open-source project that succeeds the Ergast
+API, which was discontinued at the end of 2024. Its relational database holds the
+results of every World Championship race since the inaugural 1950 season, together with additional information such as starting
+grids, finishing positions, retirement reasons, team line-ups, and
+championship standings. We used its CSV dump instead of the REST API, which
+would require around 260 paginated requests under an hourly rate limit.
+Wikipedia~\cite{wikipedia} provides the text: the narrative of each race,
+the biography of each driver and the history of each team and circuit. The
+articles were obtained in wikitext through the MediaWiki Action
+API~\cite{mediawikiapi}, returning several articles per request.
+
+The two sources are linked directly through Jolpica, which stores the Wikipedia
+URL of each race, driver, team and circuit. This avoids matching by name,
+which would be error-prone for drivers with the same name or races whose
+title changed over the years. Both sources are released under open licenses (CC
+BY-NC-SA 4.0 for Jolpica and CC BY-SA 4.0 for Wikipedia) that allows their use in an academic project.
+
+\subsection{Data Preparation}
+\label{sec:pipeline}
+The pipeline (Figure~\ref{fig:pipeline}) transforms the two raw sources into
+a validated collection of documents. It is implemented in Python as five
+scripts, each reading the output of the previous one. Raw downloads,
+intermediate files and the final collection are kept in separate folders.
+
+\textit{Data Ingestion} downloads the Jolpica dump, keeps the 11 tables needed
+and records the version used (12 September 2026), since the dump link
+always points to the latest one. \textit{Entity Structuring} then joins these tables
+with Pandas~\cite{pandas} into one record per race, driver, team and
+circuit, with values such as the winner and retirements of a race or the
+career totals of a driver. Jolpica has one team row per chassis--engine
+combination (``Cooper-Climax'', ``Cooper-Maserati''), so rows that point to
+the same article were merged into one team, and only races already held
+were kept.
+
+Each record carries the link to its Wikipedia article, which the
+\textit{Wikipedia Crawler} uses to download the text through the MediaWiki API. Since Wikipedia blocks anonymous
+clients that send one request per page (HTTP 429), articles are requested
+in batches of 20, reducing about 2230 requests to 115. Each article is
+cached locally with its page and revision identifiers, which identify the
+exact version used and allow later runs to download only what is missing.
+
+The \textit{Wikitext Parser} converts the wikitext to clean text with mwparserfromhell~\cite{mwparserfromhell}, removing tables,
+references, infoboxes and images and keeping the visible text of links.
+In \textit{Schema Mapping \& Filtering}, each article is split by
+its sections, which are mapped by keywords to a fixed set of text fields
+per document type (Table~\ref{tab:fields}), and sections without prose,
+such as classification tables, are discarded. Documents with
+fewer than 100 words of text are rejected, with the reason recorded. The
+\textit{Relational Linker} links the accepted ones to each other in both directions (races, drivers
+and teams, and races and circuits), keeping only links between documents
+that exist in the collection, and exports them in JSON and CSV. Finally,
+\textit{Collection Characterization} computes the statistics and plots of
+Section~\ref{sec:characterization}, using Matplotlib~\cite{matplotlib},
+NumPy~\cite{numpy} and scikit-learn~\cite{scikitlearn}.
+
+The whole pipeline runs with a single \texttt{make} command, which creates
+the virtual environment, installs the dependencies and runs the five steps
+in order. Each step also has its own target (\texttt{collect},
+\texttt{structure}, \texttt{wikipedia}, \texttt{documents} and
+\texttt{analyze}), while \texttt{make clean} removes the generated files
+but keeps the downloads, and \texttt{make clean-all} removes everything.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{imgs/pipeline.png}
+  \caption{Data preparation pipeline}
+  \Description{Diagram of the five pipeline steps. The Jolpica F1 CSV dump is
+  collected and joined into structured records of races, drivers, teams and
+  circuits. Their Wikipedia links are used to download the articles, which are
+  combined with the structured records into the final JSON and CSV collection,
+  which is then analyzed to produce statistics and plots.}
+  \label{fig:pipeline}
+\end{figure}
+
+\subsection{Data Quality}
+\label{sec:quality}
+Table~\ref{tab:quality} lists the problems found and how they were handled.
+Most come from the links between the sources. In 28 cases, the Jolpica link
+leads to a \textbf{disambiguation page} (``Tony Brooks may refer
+to\ldots''), usually because a more famous person has the same name.
+So that the fix survives a new run of the pipeline, they are resolved
+automatically by choosing the entry that mentions ``Formula One'' or
+``racing driver'' (e.g., ``Tony Brooks (racing driver)''), and each
+correction is recorded with the original link. The Long Beach circuit links
+to the article about the city, which is a valid article and cannot be
+detected automatically, so it was corrected by hand.
+
+In the results, the \textbf{status} is a numeric code with no
+documentation. By grouping the values of the \texttt{detail} column
+(``Engine'', ``Spun off'', ``+1 Lap'') under each code, we inferred its
+meaning: finished, finished with laps behind, retired by accident, retired
+by failure, disqualified and did not start. This made it possible to keep
+the retirement reasons, one of the most useful structured fields.
+
+Most of the 164 \textbf{short documents} are drivers from the 1950s with one
+or two races, whose article is a single sentence followed by a table. The
+threshold was chosen by inspecting these articles: raising it to 150 words would reject 111 more documents, many of them with useful text.
+
+\begin{table}[ht]
+  \small
+  \begin{tabular}{p{3.6cm}rp{2.8cm}}
+    \toprule
+    Issue & Count & Handling \\
+    \midrule
+    Links to disambiguation pages & 28 & resolved automatically \\
+    Link to the wrong article (Long Beach) & 1 & fixed manually \\
+    Links to missing articles & 3 & rejected \\
+    Documents under 100 words & 164 & rejected \\
+    Team rows sharing one article & 40 & merged \\
+    Undocumented numeric \texttt{status} & -- & inferred from \texttt{detail} \\
+    HTML entities in names & 1 & decoded \\
+    \bottomrule
+  \end{tabular}
+  \caption{Data quality issues and how they were handled}
+  \label{tab:quality}
+\end{table}
+
+\subsection{Final Dataset}
+\label{sec:final}
+The final collection comprises 2058 documents of four types and 59 distinct
+fields, stored in a 22.1~MB JSON file (Table~\ref{tab:collection}). Each document combines structured fields from
+Jolpica, used for filters, with text fields from Wikipedia, which are the
+main ones searched (Table~\ref{tab:fields}). All documents also keep the article
+URL, the revision identifier and their word count. An abridged example of a race
+document is shown in Appendix~\ref{sec:example}.
+
+\begin{table}[ht]
+  \small
+  \begin{tabular}{lrrrrr}
+    \toprule
+     & Races & Drivers & Teams & Circuits & Total \\
+    \midrule
+    Jolpica records & 1162 & 818 & 168 & 77 & 2225 \\
+    Accepted & 1116 & 719 & 147 & 76 & 2058 \\
+    Rejected & 46 & 99 & 21 & 1 & 167 \\
+    Fields & 34 & 27 & 24 & 25 & 59 \\
+    Median words & 827 & 690 & 1082 & 1238 & -- \\
+    \bottomrule
+  \end{tabular}
+  \caption{Final collection. The total of fields counts distinct fields, since 9 are shared by all types}
+  \label{tab:collection}
+\end{table}
+
+\begin{table}[ht]
+  \small
+  \begin{tabular}{p{1.1cm}p{4.0cm}p{2.3cm}}
+    \toprule
+    Type & Structured fields & Text fields \\
+    \midrule
+    Race & season, date, circuit, country, winner, pole, podium, fastest
+    lap, starters, finishers, retirements & summary, background,
+    qualifying, race, post\_race \\
+    Driver & nationality, birth date, seasons, teams, wins, podiums, poles,
+    championships & summary, biography \\
+    Team & names, nationality, seasons, wins, podiums, championships &
+    summary, history \\
+    Circuit & locality, country, coordinates, Grands Prix, most wins &
+    summary, history, layout, events \\
+    \bottomrule
+  \end{tabular}
+  \caption{Main fields of each document type}
+  \label{tab:fields}
+\end{table}
+
+\subsection{Conceptual Model}
+\label{sec:model}
+The conceptual model (Figure~\ref{fig:model}) describes the documents
+produced by the pipeline. An abstract \textbf{Document} holds the fields
+shared by all types (identifier, title, word count, Wikipedia
+identifiers and the \texttt{summary}). It is specialized into four classes,
+\textbf{RaceDocument}, \textbf{DriverDocument}, \textbf{TeamDocument} and
+\textbf{CircuitDocument}, each with its own structured attributes and text
+sections. Identifiers are canonical and readable, such as
+\texttt{race\_2021\_22} or \texttt{driver\_hamilton}, and only documents with at least 100 words are accepted into the collection.
+
+Each race has several drivers and at least two teams, and each driver
+participates in one or more races and drives for one or more teams. A team has
+at least one driver, not necessarily two: 47 Jolpica teams had a single driver
+in their whole history, mostly private entries of the 1950s. A team may have no
+linked race, which happens for three teams whose races were all rejected.
+Each race is held at exactly one circuit, which hosts one or more races; in the
+documents this link is optional, because the Pedralbes circuit was rejected
+and its two races have no circuit document. All relations are stored as lists
+of identifiers in both directions (e.g., \texttt{driver\_ids} in a race and
+\texttt{race\_ids} in a driver), allowing the search system to move from a
+document to the related ones.
+
+
+\subsection{Data Characterization}
+\label{sec:characterization}
+Document length is very uneven (Figure~\ref{fig:wordcount}). In every type
+the mean is well above the median, pulled up by a few long articles: the
+longest driver document (Kimi Räikkönen) has 14454 words, twenty times the
+median. For drivers, length grows with the career: the number of race
+entries and the number of words have a Spearman correlation of 0.69
+(Figure~\ref{fig:driverwords}). For races, length depends on the period
+(Figure~\ref{fig:decade}): the median goes from about 330 words in the 1960s
+to 1849 in the 2000s, almost six times more. The 2000s are the peak, which
+suggests that these seasons were written about as they happened by a large
+community of editors, while older races were documented later and with
+fewer sources. This matters for the search system: a long document has more
+chances of matching a query, so a ranking that does not normalize length
+well will tend to favor recent races.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\columnwidth]{imgs/race_words_by_decade.png}
+  \caption{Median words per race document, by decade}
+  \Description{Bar chart of median words per race from the 1950s to the 2020s. The values stay between about 320 and 430 until the 1970s, rise to about 650 to 700 in the 1980s and 1990s, peak at about 1850 in the 2000s and then decrease to about 1540 and 1290.}
+  \label{fig:decade}
+\end{figure}
+
+The collection has 2.79 million tokens and a vocabulary of 34348 terms,
+37\% of which appear only once. Stopwords make up 45\% of all
+tokens. Term frequency follows Zipf's law~\cite{manning2008} between ranks
+10 and about 2000 (Figure~\ref{fig:zipf}), with the usual deviations at both
+ends: the most frequent words are less frequent than the law predicts, and
+the tail falls faster. The vocabulary grows sublinearly, as Heaps' law
+predicts (Figure~\ref{fig:heaps}). As documents are read grouped by type,
+the growth almost stops during the races, which reuse the names and terms
+of the biographies, and rises again with the teams.
+
+After removing stopwords, ``championship'', ``prix'', ``race'' and
+``formula'' appear in about 95\% of the documents, so they will have little
+weight in a ranking based on inverse document frequency. The terms specific
+to each type are more telling (Figure~\ref{fig:topterms}): races use
+``lap'', ``pit'', ``qualifying'' and ``tyres'', teams ``engine'', and
+circuits ``track'' and ``turn''.
+
+To see how the language of the race reports changed over time, we
+extracted the keywords of each decade with TF-IDF~\cite{manning2008}, using
+scikit-learn and removing the names of drivers, teams and circuits, which
+would otherwise dominate. Table~\ref{tab:keywords} shows that the keywords
+follow the history of the sport: privateer and works entries in the 1950s,
+turbo engines in the 1980s, refuelling stops and Friday sessions in the
+2000s, and tyre compounds, penalties and the safety car in the 2010s. Some
+noise remains, such as ``utc'', from the start times given in recent
+articles.
+
+\begin{table}[ht]
+  \small
+  \begin{tabular}{lp{6.3cm}}
+    \toprule
+    Decade & Keywords \\
+    \midrule
+    1950s & manuel, british, entered, privateer, argentine \\
+    1960s & manufacturers, cup, british, works, entered \\
+    1970s & cup, manufacturers, austrian, south, swedish \\
+    1980s & tag, turbo, brazilian, frenchman, italian \\
+    1990s & pre, report, failed, spun, failure \\
+    2000s & friday, constructors, stops, sessions, saturday \\
+    2010s & turn, penalty, tyre, compound, safety \\
+    2020s & utc, local, tyre, event, topped \\
+    \bottomrule
+  \end{tabular}
+  \caption{Top TF-IDF keywords of race documents by decade}
+  \label{tab:keywords}
+\end{table}
+
+In the structured fields, engine failures
+are the most common retirement reason (1889 cases), but accidents,
+collisions and spins together exceed 2500 (Figure~\ref{fig:retirements}).
+British (142) and American (131) drivers are the most common
+(Figure~\ref{fig:nationalities}), the latter because the Indianapolis 500
+counted for the championship until 1960. Finally, every race has
+a summary and 85\% have a race report, but only 42\% describe qualifying
+and 27\% the aftermath (Figure~\ref{fig:coverage}), so some queries can only
+be answered for part of the collection, mostly recent seasons.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\columnwidth]{imgs/retirement_reasons.png}
+  \caption{Most common retirement reasons}
+  \Description{Horizontal bar chart of retirement reasons. Engine is the most common with 1889 cases, followed by accident, collision, spun off and gearbox.}
+  \label{fig:retirements}
+\end{figure}
+
+% =====================================================================
+\section{SEARCH SCENARIOS}
+\label{sec:needs}
+Table~\ref{tab:needs} lists the information needs used to
+evaluate the system. They were chosen so that they depend on the text and
+not only on the structured fields, cover all four document types, can be
+expressed with varied vocabulary, and have answers in the collection, which
+we confirmed by finding relevant documents for each. For each need we
+defined what makes a document relevant and what does not. In N2, for
+example, a race is relevant only if it was affected by rain \textbf{and}
+had an unusual result, such as the 1996 Monaco Grand Prix, where only three
+cars finished. A wet race won by the favorite is not relevant.
+
+\begin{table}[ht]
+  \small
+  \begin{tabular}{lp{5.4cm}l}
+    \toprule
+    ID & Information need & Type \\
+    \midrule
+    N1 & Races decided by a pit-stop or tyre strategy & race \\
+    N2 & Wet races with a surprising result & race \\
+    N3 & Safety car periods that changed the result & race \\
+    N4 & Collisions between teammates & race \\
+    N5 & Race weekends with a fatal accident & race \\
+    N6 & Disqualifications for technical infringements & race \\
+    N7 & Drivers who returned after a serious injury & driver \\
+    N8 & Drivers who succeeded at Le Mans or Indianapolis & driver \\
+    N9 & Teams that collapsed for financial reasons & team \\
+    N10 & Technical innovations that were later banned & team \\
+    N11 & Teams that were renamed or taken over by another company & team \\
+    N12 & Circuits whose layout was changed after a serious accident & circuit \\
+    N13 & Circuits that drivers boycotted or considered too dangerous & circuit \\
+    \bottomrule
+  \end{tabular}
+  \caption{Information needs}
+  \label{tab:needs}
+\end{table}
+
+We deliberately included some needs that are hard to satisfy. In N1, the same idea appears as
+``undercut'', ``two-stop strategy'' or ``gambled on not needing a pit
+stop''; in N4, the text often gives only the two names, without saying that
+they are teammates; N7 has few documents that use the words of
+the query, even though there are well-known cases such as Niki Lauda or
+Felipe Massa; and in N10, ``banned'' mostly returns the ban on turbo
+engines, which affected every team and is not relevant. These cases expose
+the limits of a search based only on words.
+
+% =====================================================================
+\section{INFORMATION RETRIEVAL}
+\label{sec:ir}
+To search the collection we use Apache Solr~\cite{solr}, an open-source
+search platform. Solr receives the documents, organizes their content in an
+index that makes search fast, and answers each query with a list of documents
+ordered by relevance. This order is computed with BM25~\cite{bm25},
+Solr's default ranking function. BM25 gives more weight to words that are rare
+in the collection and compensates for document length, which matters here
+because the length of our documents is very uneven
+(Section~\ref{sec:characterization}). Solr runs in a Docker container, and a
+single script creates the container, defines the fields and loads the
+documents, together with a copy without our schema used for comparison
+(Section~\ref{sec:setups}), so the whole index can be rebuilt at any time.
+
+\subsection{What Is Indexed}
+\label{sec:indexing}
+Each race, driver, team and circuit is a separate document, so every search
+result is one complete entity that a user can read on its own. Relations
+between documents are kept as lists of identifiers, as described in
+Section~\ref{sec:model}.
+
+Not all fields should be searched in the same way. A race report is free text,
+a driver's name must not be altered, and a season is
+defined as a number. We therefore
+grouped the fields of the schema into the five kinds shown in
+Table~\ref{tab:schema}, each with its own Solr field type. Narrative text uses
+a type we defined, \texttt{f1\_text}, with the full analysis described in
+Section~\ref{sec:analysis}. Names use a second type of our own,
+\texttt{f1\_name}, which only ignores case and accents. Categories and
+identifiers, such as the document type or the list of driver identifiers of a
+race, are stored as \texttt{string} and only match their exact value. Numbers
+and dates use Solr's numeric and date range types, so they can be searched
+by range, such as the seasons from 1980 to 1989. All fields are indexed
+except the Wikipedia URL, which is only displayed. The title and the ten text
+sections are also copied into a single field, \texttt{all\_text}, which is
+used by the baseline (Section~\ref{sec:setups}).
+
+\begin{table}[ht]
+  \small
+  \begin{tabular}{p{1.5cm}p{1.9cm}p{0.35cm}p{3.6cm}}
+    \toprule
+    Kind & Solr type & \# & Example fields \\
+    \midrule
+    Narrative text & \texttt{f1\_text} & 11 & summary, race, biography,
+    history, \texttt{all\_text} \\
+    Names & \texttt{f1\_name} & 14 & title, winner, drivers, teams, circuit \\
+    Categories & \texttt{string} & 11 & type, country, nationality,
+    driver\_ids \\
+    Numbers & \texttt{pint}, \texttt{pdouble}, \texttt{plong} & 21 & season,
+    wins, starters, latitude \\
+    Dates & \texttt{DateRange} & 2 & date, date\_of\_birth \\
+    \bottomrule
+  \end{tabular}
+  \caption{Fields of the Solr schema, by kind, without the document
+  identifier}
+  \label{tab:schema}
+\end{table}
+
+\subsection{Text Analysis}
+\label{sec:analysis}
+Before being indexed, text goes through an analyzer: a tokenizer splits it
+into words, and a sequence of filters then transforms those words. Narrative
+text goes through the following steps:
+
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{Tokenization} splits the text at spaces and punctuation.
+  \item \textbf{Possessive removal} turns ``Senna's'' into ``Senna''.
+  \item \textbf{Accent folding} adds a version without accents (e.g: ``Raikkonen'' also finds ``Räikkönen'').
+  \item \textbf{Lowercasing} makes searches independent of case.
+  \item \textbf{Stop word removal} discards the 35 words of Solr's English
+  list (e.g:``the'' or ``in''), which carry little meaning and make up
+  29\% of the tokens of the text fields. This list is much shorter than the
+  one used in Section~\ref{sec:characterization}, so words such as ``his'' or
+  ``after'' are kept.
+  \item \textbf{Stemming} reduces words to a common root with the Porter
+  algorithm, (e.g: ``crashed'' and ``crashing'' match each other).
+\end{enumerate}
+
+As an example, our analyzer reduces the sentence \textit{``Räikkönen's crashing in the rain''} to the terms \textit{raikkonen}, \textit{räikkönen}, \textit{crash}
+and \textit{rain}. The same steps are applied to the queries, so that both
+sides end up in the same form. Names only go through tokenization, accent
+folding and lowercasing, because removing word endings could change a name
+and stop words can be part of one.
+
+We did not add a list of synonyms. Words with the same meaning, such as
+``banned'', ``outlawed'' and ``prohibited'', are included by hand in the query
+of each need, and handling them automatically is left as future work.
+
+\subsection{Retrieval Setups}
+\label{sec:setups}
+We compare three setups. All use eDisMax~\cite{edismax}, the Solr query
+parser designed for free text, and all run the same query for each information need. A query
+usually lists the main words of the need and their common variants: for N1 it
+contains \textit{undercut}, \textit{``two-stop''} and \textit{gamble}, among
+others. In N3 and N4 single words were not enough, since almost every race
+report mentions the safety car, teammates and collisions, so their queries are
+made of short phrases instead, such as \textit{``collided with his
+teammate''}. A number after a phrase (\texttt{\textasciitilde 4}) allows that
+many extra words between its words, so that \textit{``collided with his
+McLaren team-mate''} also matches. A document does not need to contain all
+of the words or phrases to be returned, and documents are always ordered by
+relevance alone.
+Table~\ref{tab:setups} describes the parameters that were used.
+
+\begin{table}[ht]
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{p{0.65cm}>{\raggedright\arraybackslash}p{2.35cm}>{\raggedright\arraybackslash}p{1.35cm}>{\raggedright\arraybackslash}p{1.05cm}>{\raggedright\arraybackslash}p{1.5cm}}
+    \toprule
+    Name & Meaning & Schemaless & Baseline & Boosted \\
+    \midrule
+    \texttt{q} & Words to search for & same & same & same \\
+    \texttt{qf} & Fields to search and their weights & 11 fields, equal & one
+    field & several (Table~\ref{tab:weights}) \\
+    \texttt{pf2} & Bonus when pairs of query words appear close together & -- &
+    -- & several (Table~\ref{tab:weights}) \\
+    \texttt{ps2} & Maximum distance between words for that bonus & -- & -- &
+    3 positions \\
+    \texttt{fq} & Restricts the results without changing their score & -- & --
+    & type of the need \\
+    \bottomrule
+  \end{tabular}
+  \caption{Query parameters of each setup}
+  \label{tab:setups}
+\end{table}
+
+The \textbf{schemaless} setup shows what Solr does without our schema: the
+same documents are loaded into a second index with Solr's default
+configuration, which guesses each field type from its first value. Text fields
+are only split and lowercased, without stop words, stemming or accent folding,
+and as there is no \texttt{all\_text}, the query searches the title and the
+ten text sections with equal weight, over the whole collection.
+
+The \textbf{baseline} uses our schema with a minimal query. The title and all
+Wikipedia sections are copied into a single field, so a word counts the same
+wherever it appears, and the search covers the whole collection.
+
+The \textbf{boosted} setup uses what we know about the structure of the
+documents (Table~\ref{tab:weights}). The summary has the highest weight, since
+it concentrates the main facts of an article, and the sections that narrate
+what happened count more than background information. Documents receive a
+bonus when consecutive words of the query appear close together, such as
+\textit{serious} and \textit{injury} in N7. We apply this bonus to pairs of
+words because most of our queries are lists of keywords: a bonus that required
+all of them to appear together had no effect on any need. Results are restricted to
+the document type requested by each need. The lists of teams and
+drivers are also searched, with a low weight, so that a query with the name
+of a driver or a team also finds the races in which they took part. The
+weights were chosen manually
+while testing queries, and the same configuration is used for every need.
+
+\begin{table}[ht]
+  \small
+  \begin{tabular}{lcc}
+    \toprule
+    Field & Word weight & Word pair weight \\
+    \midrule
+    Summary & 3 & 4 \\
+    Race report, biography, history & 2 & 3 \\
+    Qualifying, post-race & 2 & 2 \\
+    Title & 2 & -- \\
+    Other text sections, teams, drivers & 1 & -- \\
+    \bottomrule
+  \end{tabular}
+  \caption{Field weights in the boosted setup}
+  \label{tab:weights}
+\end{table}
+
+\subsection{Demonstration}
+\label{sec:demo}
+Once the script mentioned above has run, all 2058 documents can be
+searched. Queries can be tested in the Solr interface,
+which shows every parameter and how each score was computed, or in a small web
+application that we built (Figure~\ref{fig:webapp}). There, a user types a
+query, restricts it by document type and range of seasons, and chooses one
+of the setups or shows them side by side; the setups of the later sections
+were added to it as well (Section~\ref{sec:finalsystem}). Each result shows its main structured fields and an excerpt of the text with the query words highlighted. The information needs of Table~\ref{tab:needs} can be executed with a single click.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{imgs/webapp.png}
+  \caption{Search page of the web application}
+  \Description{Dark search page titled ``Searching the history of Formula 1''
+  with a search box, filters for document type, seasons and ranking setup, an
+  option to compare all setups, and buttons with the information needs N1 to
+  N13.}
+  \label{fig:webapp}
+\end{figure}
+
+As an example, for N3 (safety car periods that changed the result) we search
+for the phrase \textit{``safety car''} together with phrases such as
+\textit{``lost the lead''}, \textit{``wiped out''} and \textit{``pitted
+under''} (Appendix~\ref{sec:criteria}). The baseline finds 1364 documents,
+the boosted setup 967, since it only considers races, and the schemaless
+setup 759, since without stemming fewer forms of each word match. Only three
+documents appear in all three top 10 lists, and Table~\ref{tab:demo} shows
+the first three positions; the third result of the baseline is not even a
+race, but the biography of Nicholas Latifi, whose crash caused the safety car
+of the 2021 Abu Dhabi Grand Prix. The configuration alone therefore changes
+what the user sees on the first page. Which list is better can only be
+decided by judging the results.
+
+\begin{table}[ht]
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{llll}
+    \toprule
+    Rank & Schemaless & Baseline & Boosted \\
+    \midrule
+    1 & 2026 Belgian GP & 2014 Hungarian GP & 2026 Belgian GP \\
+    2 & 2003 British GP & 1998 British GP & 2000 German GP \\
+    3 & 2021 Abu Dhabi GP & Latifi (driver) & 2003 British GP \\
+    \bottomrule
+  \end{tabular}
+  \caption{Top results for N3 in each setup}
+  \label{tab:demo}
+\end{table}
+
+% =====================================================================
+\section{EVALUATION}
+\label{sec:evaluation}
+We evaluate the three setups on the thirteen information needs of
+Table~\ref{tab:needs}. For each need, we wrote down beforehand what makes a
+document relevant and what does not, so that every judgement follows the
+same rule. Appendix~\ref{sec:criteria} lists these criteria together with
+the query and filter of each need, and Section~\ref{sec:detailed} describes
+one need of each document type in more detail. For example, a race is relevant to N1 only
+if the text says that the strategy decided who won; a race that only mentions
+routine pit stops, or where the strategy changed positions outside the fight
+for the victory, is not.
+
+\textbf{Judgements.} Each setup returns its top 10 documents for every need.
+The three lists are merged without duplicates, which gives between 16 and 28
+documents per need, and each document is judged by hand as relevant (1) or
+not relevant (0). To decide, we read an excerpt of the document in which the
+query words are highlighted and, when that is not enough, the full article.
+Recall is measured relative to this merged list, not to the whole collection.
+This is a limitation: a relevant document that no setup placed in its top 10
+is never judged, so recall is overestimated, and a document found by only one
+setup counts as missed by the others. Judging all 2058 documents for each of the 13 needs was not feasible. Since all setups are evaluated against the same pool, the comparison between them remains consistent, even though the absolute recall values are overestimated.
+
+\textbf{Metrics.} For each need and setup we compute precision at 10 (P@10),
+the share of relevant documents in the first page of results, and average
+precision (AP), which also rewards placing the relevant documents near the
+top. The mean of the AP values over all needs (MAP) gives a single number per
+setup. We also plot the interpolated precision at eleven recall levels,
+averaged over all needs (Figure~\ref{fig:pr}).
+
+\begin{table}[ht]
+  \small
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{lcccccc}
+    \toprule
+    & \multicolumn{2}{c}{Schemaless} & \multicolumn{2}{c}{Baseline} & \multicolumn{2}{c}{Boosted} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+    Need & P@10 & AP & P@10 & AP & P@10 & AP \\
+    \midrule
+    N1 & 0.40 & 0.22 & 0.40 & 0.27 & 0.70 & 0.54 \\
+    N2 & 0.10 & 0.05 & 0.00 & 0.00 & 0.40 & 0.60 \\
+    N3 & 0.80 & 0.51 & 0.70 & 0.46 & 0.60 & 0.35 \\
+    N4 & 0.50 & 0.41 & 0.60 & 0.47 & 0.70 & 0.69 \\
+    N5 & 0.90 & 0.69 & 0.40 & 0.26 & 0.90 & 0.58 \\
+    N6 & 0.80 & 0.56 & 0.80 & 0.54 & 0.90 & 0.66 \\
+    N7 & 0.00 & 0.00 & 0.50 & 0.41 & 0.60 & 0.42 \\
+    N8 & 0.00 & 0.00 & 0.70 & 0.57 & 0.60 & 0.33 \\
+    N9 & 0.30 & 0.25 & 0.40 & 0.36 & 0.60 & 0.66 \\
+    N10 & 0.00 & 0.00 & 0.20 & 0.08 & 0.50 & 0.57 \\
+    N11 & 0.60 & 0.30 & 0.80 & 0.51 & 0.90 & 0.61 \\
+    N12 & 0.30 & 0.18 & 0.60 & 0.41 & 0.50 & 0.34 \\
+    N13 & 0.20 & 0.07 & 0.10 & 0.03 & 0.70 & 0.72 \\
+    \midrule
+    Mean & 0.38 & 0.25 & 0.48 & 0.34 & 0.66 & 0.54 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Results of each setup}
+  \label{tab:results}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{imgs/ap_per_need.png}
+  \caption{Average precision of each need in each setup}
+  \Description{Grouped bar chart of average precision for needs N1 to N13,
+  with one bar for each setup. The boosted bar is the highest in nine needs;
+  the baseline bar is higher than the boosted one in N3, N8 and N12, and the
+  schemaless bar is the highest in N3 and N5 but is 0 in N7, N8 and N10.}
+  \label{fig:ap}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.66\linewidth]{imgs/precision_recall.png}
+  \caption{Interpolated precision-recall curve of each setup}
+  \Description{Line chart of interpolated precision against recall, from 0
+  to 1, with one line for each setup. The boosted line is the highest and the
+  schemaless line the lowest at every recall level.}
+  \label{fig:pr}
+\end{figure}
+
+\textbf{Reading the precision-recall curve.} Figure~\ref{fig:pr} answers the
+question: \emph{to find a given share of the relevant documents, how much of
+what the user reads is useful?} Recall, on the horizontal axis, is the share of
+the relevant documents of a need that have already appeared in the ranking;
+precision, on the vertical axis, is the share of the documents read so far that
+are relevant. If a need has four relevant documents, three of them ranked 1, 3 and 6 and one never retrieved, recall
+0.5 is reached at position 3 with precision 0.67, and recall 1.0 is never
+reached, so its precision is 0. Interpolation keeps, at each recall level,
+the best precision from that point onwards, so the curves never rise. We compute these values for each need and plot
+their average, one line per setup.
+
+The boosted curve lies above the baseline at every recall level. The two
+start close (0.89 and 0.78), since both usually rank a relevant document
+first, and the gap grows
+in the middle of the curve: to find half of the relevant documents, 71\% of
+the documents read are relevant in the boosted setup, against 42\% in the
+baseline. At recall 0.8 and above the baseline drops to 0, because in no need
+does its top 10 contain even 80\% of the relevant documents of the pool, while
+the boosted setup retrieves every relevant document in three needs and stays at
+0.13. The schemaless curve is the lowest, starting at 0.58 and reaching 0
+already at recall 0.7. Figure~\ref{fig:prtype} in the appendix shows the
+same curve for each document type. The boosted setup is ahead for races,
+teams and circuits, but not for drivers, where the baseline has the higher
+precision up to recall 0.6, mostly because of N8.
+
+\textbf{Discussion.} The boosted setup raises the MAP from 0.34 to 0.54 and
+the average P@10 from 0.48 to 0.66, and it has the higher AP in ten of the
+thirteen needs (Table~\ref{tab:results} and Figure~\ref{fig:ap}). The
+largest gains are in N13 (from
+0.03 to 0.72), N2, N10 and N5, and a large part of them comes from the filter
+by document type. Of the 130 documents in the top 10 lists of the baseline,
+31 (24\%) are of the wrong type, and by our criteria these are never
+relevant: in N13, which asks for circuits, eight of the ten are race reports
+or biographies, such as the 1982 San Marino Grand Prix, which was
+\emph{boycotted} by many teams for political reasons; in N5, five are
+biographies of drivers killed in accidents, such as François Cevert; and in
+N10, four are biographies, such as that of Jim Hall, whose banned
+``vacuum cleaner'' car is described in his own article and not in that of a
+team. The field weights help in a different way. In N2 the baseline has no
+relevant document in its top 10, because a word counts the same wherever it
+appears: the 2023 Canadian Grand Prix is retrieved because rain fell during
+qualifying and a red flag came ``only three minutes'' after it began. The
+boosted setup gives more weight to the summary, where the result of the race
+is stated, and ranks four relevant races in its top 10.
+
+The baseline is better in N3, N8 and N12, and these, together with N7, are
+also the needs with the lowest AP in the boosted setup. In all of them
+relevance depends on a relation that the words of the query do not express:
+a safety car that \emph{changed} the result, a layout changed \emph{because
+of} an accident, a return \emph{after} an injury, or a \emph{success} at
+Indianapolis rather than a mere participation. The boosted setup ranks first
+documents that contain the words but not the relation. In N3, its first result
+is the 2026 Belgian Grand Prix, where Kimi Antonelli lost the lead to a rival
+who benefited from a virtual safety car, but still won; in N8 it ranks the biographies of
+drivers who only took part in the Indianapolis 500, such as Carl Scarborough,
+who died during the 1953 race; and in N12 it returns circuits whose chicanes
+were changed to increase overtaking. Of the
+four needs we expected to be hard (Section~\ref{sec:needs}), N7 is among the
+weakest, and neither Niki Lauda nor Felipe Massa, the examples given there,
+appears in the top 10 of any setup, while N1, N4 and N10 reached an AP between 0.54 and 0.69, thanks to
+queries with several variants of the same idea and, in N4, to phrases instead
+of single words.
+
+\textbf{Effect of the schema.} Without our schema, the MAP falls to 0.25 and
+the average P@10 to 0.38, for two reasons. The first is the missing text
+analysis: without stemming, \textit{returned} no longer finds \textit{return}.
+The second, and larger, is the missing \texttt{all\_text} field. When each
+section is searched on its own, BM25 measures how rare a word is in each
+field: \textit{injury} appears in 12\% of the biographies but in only 3\% of
+the race sections, so it scores higher in a race report. Race reports thus
+fill the rankings, with 60 of the 130 results of the wrong type, against 31
+in the baseline, and N7, N8 and N10 get no relevant document. The same bias
+explains why the schemaless setup beats the baseline in N2, N3, N5 and N6,
+which ask for races.
+
+\subsection{Detailed Information Needs}
+\label{sec:detailed}
+The four needs below, one of each document type, are described in more
+detail; the criteria of the other needs are in Appendix~\ref{sec:criteria}.
+For each one we give the parameters sent to Solr by the boosted setup, apart
+from those used only to highlight the excerpts. These are the same for every
+need:
+\begingroup\raggedright
+\begin{itemize}
+  \item \texttt{defType}: \texttt{edismax}; \texttt{fl}: \texttt{id, title,
+  score}; \texttt{rows}: \texttt{10}
+  \item \texttt{qf}: \texttt{title\^{}2 summary\^{}3 background
+  qualifying\^{}2 race\^{}2 post\_race\^{}2 other biography\^{}2
+  history\^{}2 layout events teams drivers}
+  \item \texttt{pf2}: \texttt{summary\^{}4 qualifying\^{}2 race\^{}3
+  post\_race\^{}2 biography\^{}3 history\^{}3}
+  \item \texttt{ps2}: \texttt{3}
+\end{itemize}
+\endgroup
+The default operator (\texttt{OR}) and order (by score) of Solr are not
+changed, and each need below adds its own \texttt{q} and \texttt{fq}. The
+baseline sends the same \texttt{q}, \texttt{fl} and \texttt{rows}, but with \texttt{qf=all\_text}, without \texttt{pf2} and
+\texttt{ps2}, and without \texttt{fq}, so it searches the whole collection;
+the schemaless setup does the same on its index, with \texttt{qf} listing the
+title and text sections.
+
+\needheading{N1: Races decided by a pit-stop or tyre strategy}
+\textbf{\textit{Relevance judgement:}} The goal is to find Formula One races whose winner was decided by the
+strategy of the teams: the number of pit stops, the lap on which a driver
+stopped, the choice of tyres, an undercut or overcut, or a gamble on
+stopping fewer times than the rivals. Since almost every modern race report
+describes pit stops, a race is not relevant when the stops were routine, or
+when the strategy only changed positions outside the fight for the victory.
+The 2019 Hungarian Grand Prix, won by Hamilton after switching to a two-stop
+strategy to pass Verstappen in the last laps, is relevant.
+
+\textbf{\textit{Search:}} The query combines the general terms (\textit{pit stop},
+\textit{strategy}, \textit{tyres}) with the specific forms in which the idea
+is written (\textit{undercut}, \textit{two-stop}, \textit{one-stop},
+\textit{gamble}), since no single word covers every case. Results are
+restricted to races and ordered by score, so races in which several of these
+words appear in the summary or close together in the race report come
+first.
+
+\needspace{4\baselineskip}\textbf{\textit{Query:}}
+\begin{itemize}
+  \item \texttt{q}: \texttt{"pit stop" strategy undercut tyres "two-stop" "one-stop" gamble}
+  \item \texttt{fq}: \texttt{type:race}
+\end{itemize}
+
+\needheading{N7: Drivers who returned after a serious injury}
+\textbf{\textit{Relevance judgement:}} The goal is to find Formula One drivers whose biography describes a
+serious injury that interrupted their career for some time \textbf{and}
+their later return to racing, as with Niki Lauda after his burns in 1976.
+Injuries that did not stop the career, injuries that ended it and fatal
+accidents are not relevant, even though their biographies use many of the
+same words.
+
+\textbf{\textit{Search:}} The query covers both halves of the need: the injury
+(\textit{serious}, \textit{injury}, \textit{injured}, \textit{hospital},
+\textit{burns}) and the return (\textit{recovered}, \textit{returned},
+\textit{comeback}). Results are restricted to drivers, and biographies where
+the two halves appear close together receive the word-pair bonus. The query
+cannot tell an injury followed by a return from one followed by retirement
+or death, which is why this need is hard.
+
+\needspace{4\baselineskip}\textbf{\textit{Query:}}
+\begin{itemize}
+  \item \texttt{q}: \texttt{serious injury injured recovered returned comeback hospital burns}
+  \item \texttt{fq}: \texttt{type:driver}
+\end{itemize}
+
+\needheading{N10: Technical innovations that were later banned}
+\textbf{\textit{Relevance judgement:}} The goal is to find Formula One teams that created or pioneered a
+specific technical solution that the regulations later banned, such as a fan
+car or a six-wheeled car. A ban that applied to every team in the same way
+without being aimed at an innovation of that team, such as the end of turbo
+engines in 1989, is not relevant, and neither is an innovation that was
+never banned.
+
+\textbf{\textit{Search:}} The query joins the idea of a new solution (\textit{innovation}) with the
+words for a ban (\textit{banned}, \textit{outlawed}, \textit{prohibited}),
+and adds the names of the best-known banned solutions (\textit{fan car},
+\textit{six-wheeled}, \textit{ground effect}) as phrases. Results are
+restricted to teams. The word \textit{banned} also appears in the history of
+many teams because of the turbo ban, so documents that only mention that
+general ban can still rank high.
+
+\needspace{4\baselineskip}\textbf{\textit{Query:}}
+\begin{itemize}
+  \item \texttt{q}: \texttt{innovation banned outlawed prohibited "fan car" "six-wheeled" "ground effect"}
+  \item \texttt{fq}: \texttt{type:team}
+\end{itemize}
+
+\needheading{N13: Circuits that drivers boycotted or considered too dangerous}
+\textbf{\textit{Relevance judgement:}} The goal is to find Formula One circuits that drivers or teams boycotted
+or refused to race at for safety reasons, or that were described as too
+dangerous. Boycotts for political or contractual reasons are not relevant,
+and neither are circuits where accidents happened without any criticism of
+the safety of the track itself.
+
+\textbf{\textit{Search:}} The query includes the actions of the drivers (\textit{boycott},
+\textit{boycotted}, \textit{refused}, \textit{protest}, \textit{criticized})
+and the judgement of the track (\textit{dangerous}, \textit{unsafe},
+\textit{safety concerns}). Results are restricted to circuits. Words such as
+\textit{dangerous} and \textit{drivers} also appear in plain descriptions of
+accidents, and \textit{boycott} in political disputes, so some circuits match
+without being relevant.
+
+\needspace{4\baselineskip}\textbf{\textit{Query:}}
+\begin{itemize}
+  \item \texttt{q}: \texttt{boycott boycotted refused dangerous unsafe "safety concerns" protest criticized drivers}
+  \item \texttt{fq}: \texttt{type:circuit}
+\end{itemize}
+
+% =====================================================================
+\section{SEMANTIC RETRIEVAL (JOÃO FERREIRA)}
+\label{sec:semantic}
+The weakest needs of Section~\ref{sec:evaluation} have the same cause: the
+documents express the idea of the need with words that are not in the query.
+A biography says that a driver ``was back in the car three races later'', not
+that he ``returned after a serious injury''. Semantic retrieval addresses this
+by representing queries and texts as dense vectors, or embeddings, computed by
+a neural model so that texts with a similar meaning have similar vectors,
+whatever their words. A document is then retrieved because its vector is close
+to the vector of the query, not because they share terms. We follow three
+standard pipelines: dense retrieval with a bi-encoder, multi-vector
+documents (one vector per passage, grouped by document) and hybrid retrieval,
+which fuses the dense and the lexical rankings.
+
+\textbf{Model.} We use \texttt{all-MiniLM-L6-v2}, a Sentence-BERT
+model~\cite{sbert} distilled from a larger transformer~\cite{minilm}. It maps a
+text to a vector of 384 dimensions, runs on a CPU, and was trained on more than
+one billion pairs of questions and answers, which matches our use: a short
+description of a need against a passage that answers it. The vectors are
+normalized, so their similarity is the cosine of the angle between them.
+
+\textbf{Passages.} The model reads at most 256 word pieces, about 200 words,
+and ignores the rest of the input. The median document has 842 words and the
+longest more than 14\,000, so a single vector per document would represent only
+its first paragraphs, which are often the least specific. We therefore split
+each text section at paragraph boundaries into passages of at most 180 words,
+cutting longer paragraphs at the end of a sentence, and compute one vector per
+passage. Every passage starts with the title of its document, so that a
+passage such as ``He returned in 1977'' keeps the name of the entity it is
+about. The collection gives 22\,592 passages, 11 per document on
+average, which are indexed in a separate Solr core together with the
+identifier of their document, its type and the name of their section.
+
+\textbf{Indexing and search.} Solr stores the vectors in a
+\texttt{DenseVectorField}~\cite{solrvector} and indexes them in an HNSW
+graph~\cite{hnsw}, which finds the nearest vectors to a query without comparing
+it with every passage. Since the keyword queries of
+Section~\ref{sec:evaluation} are lists of terms and phrases tuned by hand, we
+wrote for each need a query in natural language, such as \textit{``Drivers who
+came back to racing after recovering from a serious injury''} for N7
+(Appendix~\ref{sec:nlqueries}). The query is encoded with the same model and
+sent to Solr as \texttt{\{!knn f=vector topK=300\}}, together with the filter
+by document type used by the boosted setup. Solr applies this filter before the
+search, so the 300 nearest passages are all of the requested type. Each
+document is then scored by its best passage (max), because a long biography is
+relevant to N7 if one of its paragraphs describes the injury and the return,
+even if the others do not. The alternative is to sum the scores of its best
+passages, which rewards documents that discuss the need in several places;
+both are compared in Section~\ref{sec:extended}.
+
+\textbf{Setups.} We compare two semantic setups and one hybrid setup with the
+lexical setups of Section~\ref{sec:setups}:
+\begin{itemize}
+  \item \textbf{Semantic (summary)} searches only the passages of the
+  summary, which is the approach used when a whole document is represented by
+  a single vector of its opening paragraphs;
+  \item \textbf{Semantic} searches the passages of all sections;
+  \item \textbf{Hybrid} merges the top 100 documents of the boosted and
+  semantic setups with Reciprocal Rank Fusion~\cite{rrf}, which gives each
+  document the score $\sum_{s} 1/(60 + r_s(d))$, where $r_s(d)$ is its rank in
+  setup $s$. RRF uses only the ranks, so it does not need the BM25 and cosine
+  scores, which have different scales, to be normalized.
+\end{itemize}
+We expect semantic retrieval to help in needs such as N2 and N7, where the
+same idea is written in many ways, and to lose in needs that depend on exact
+names, such as \textit{Le Mans} in N8, where the hybrid setup should keep the
+advantage of the lexical ranking. \todo{replace the expectation with the
+observed results and examples once the extended pool is judged}
+
+% =====================================================================
+\section{INDIVIDUAL EXPLORATIONS}
+\label{sec:individual}
+Each author explored one of the standard retrieval pipelines, chosen to
+address a limitation observed in Section~\ref{sec:evaluation}.
+Table~\ref{tab:explorations} lists them, from the simplest change to
+the lexical search, rewriting the query, to the most expensive one, a neural
+model that reads the query and each document together. Semantic and hybrid
+retrieval are described in Section~\ref{sec:semantic}; the three others below.
+All of them are evaluated in the same way: each is compared with the boosted
+setup on the thirteen needs, with the same filter by type, the documents it
+brings into the top 10 are judged with the criteria of
+Appendix~\ref{sec:criteria}, and one or two of its parameters are varied to
+see which of its components matter. They are independent experiments, and the
+results decide which of them enter the final system
+(Section~\ref{sec:finalsystem}).
+
+\begin{table}[ht]
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{p{2.55cm}p{1.45cm}p{3.95cm}}
+    \toprule
+    Pipeline & Author & Setups (component varied) \\
+    \midrule
+    Query reformulation with a thesaurus & E.~Kernivinen & synonyms (weight of the synonyms: 0.5, 1) \\
+    Pseudo-relevance feedback & J.~Ferreira (José) & prf (feedback documents: 10, 5; added terms: 10, 20) \\
+    Dense retrieval, multi-vector documents & J.~Ferreira (João) & semantic (passages: summary, all; score: max, sum of 3, mean; query: natural language, keywords) \\
+    Hybrid retrieval & J.~Ferreira (João) & hybrid (dense part: all passages, summary) \\
+    Cross-encoder re-ranking & J.~Marques & rerank (depth: 50, 20; first stage: boosted, hybrid) \\
+    \midrule
+    LLM relevance judgements & all & evaluation of every setup (Section~\ref{sec:extended}) \\
+    \bottomrule
+  \end{tabular}
+  \caption{Retrieval pipelines explored, by author, and their setups}
+  \label{tab:explorations}
+\end{table}
+
+\subsection{Query Reformulation with a Domain Thesaurus (Emilie Kernivinen)}
+\label{sec:synonyms}
+\textbf{Question.} Does knowledge of how Formula One is written about add
+vocabulary that the hand-written queries miss, and is it more reliable than
+the terms learned by pseudo-relevance feedback? \textbf{Motivation.} The
+queries of N4 and N10 had to list every spelling and synonym of the same idea
+(\textit{teammate} and \textit{team-mate}, \textit{banned},
+\textit{outlawed} and \textit{prohibited}), and they still miss others, such
+as \textit{shunt} for a crash or \textit{administration} for a bankrupt team.
+\textbf{Approach.} We wrote a thesaurus of 37 groups of equivalent expressions
+of the domain (incidents, penalties, race events, business, circuits), in the
+format of Solr's synonym files, and expand each keyword query with it at query
+time, as Solr's \texttt{SynonymGraphFilter} does: a term or phrase of the query
+that belongs to a group brings the other members of the group, and inside a
+phrase each word is replaced by its synonyms, one at a time, keeping the slop
+(\textit{``collided with his teammate''$\sim$4} also gives
+\textit{``crashed with his teammate''$\sim$4}). The added expressions have a
+boost of 0.5, so the words chosen for the need still count more.
+\textbf{Variants.} The same expansion with a boost of 1, where synonyms count
+as much as the original words. \todo{results and conclusion}
+
+\subsection{Pseudo-Relevance Feedback (José Ferreira)}
+\label{sec:prf}
+\textbf{Question.} Does expanding the query with terms of the first results
+find relevant documents that the original query misses? \textbf{Motivation.}
+In N7, neither Niki Lauda nor Felipe Massa appears in the top 10 of any
+lexical setup, although both are relevant: their biographies describe the
+accident and the return with words that are not in our query.
+\textbf{Approach.} The top 10 documents of the boosted setup are assumed to
+be relevant. Their text is analyzed by Solr with the analyzer of the text
+fields, so the candidate terms are stems, as in the index. A candidate must
+appear in at least three of the ten documents, which discards the names of
+the drivers or races of a single document, and must not already be in the
+query. Each candidate $t$ is scored with
+$\sum_{d} \frac{\mathit{tf}(t,d)}{|d|} \cdot \log\frac{N}{\mathit{df}(t)}$
+over the feedback documents $d$, which favours terms that are frequent in them
+but rare in the collection, and the ten best are added to the query, in their
+most frequent surface form, with a boost that goes from 0.5 for the best term
+down in proportion to its score, so that the original terms keep more weight.
+The expanded query is run with the parameters of the boosted setup.
+This is a simplified form of relevance models such as RM3, which also add
+the best terms of the feedback documents to the original query with a lower
+weight; the difference is that every feedback document counts the same,
+instead of in proportion to its score in the first search.
+\textbf{Variants.} Five instead of ten feedback documents (with a minimum of
+two documents per term), and twenty instead of ten added terms.
+\todo{examples of added terms (results/expansions/prf.json), results and
+conclusion}
+
+\subsection{Cross-Encoder Re-ranking (João Marques)}
+\label{sec:rerank}
+\textbf{Question.} Does a model that reads the query and the passage together
+recognise the relations that the lexical setups miss? \textbf{Motivation.} In
+N3, N8 and N12 the boosted setup ranks first documents that contain the words
+of the need but not the relation between them, such as a participation at
+Indianapolis instead of a success. The model of Section~\ref{sec:semantic}
+cannot fix this either, since it encodes the query and the passage separately
+and compares only their vectors. \textbf{Approach.} A cross-encoder receives
+the query and a passage as a single input and returns a relevance score, so
+every word of the query can attend to every word of the passage. This is too
+slow for the whole collection, so it is used to reorder the top documents of
+another setup. We use \texttt{ms-marco-MiniLM-L6-v2}, a cross-encoder of the
+same size as our embedding model, trained on the MS~MARCO passage ranking
+task. For each of the top 50 documents of the boosted setup, every passage of
+Section~\ref{sec:semantic}, preceded by the title of its document, is scored
+against the natural-language query, and the documents are reordered by the
+score of their best passage. \textbf{Variants.} We rerank the top 20
+instead of the top 50, since a deeper reranking can bring up relevant
+documents that BM25 ranks low but also gives the model more chances to be
+wrong, and the top 50 of the hybrid setup instead of the boosted one. \todo{results and conclusion}
+
+% =====================================================================
+\section{EXTENDED EVALUATION}
+\label{sec:extended}
+\textbf{Pool.} The judgements of Section~\ref{sec:evaluation} cover only the
+documents that the three lexical setups placed in their top 10. A new setup
+would be penalized for every relevant document that only it retrieves, since
+an unjudged document counts as not relevant. We therefore extended the pool
+with the top 10 of every new setup, which grew it from 259 to 751
+documents, between 46 and 82 per need.
+
+\textbf{LLM relevance judgements.} Judging the 492 new documents by hand
+was not possible in the time available, so we followed the pipeline of LLM
+relevance judgements~\cite{faggioli2023}: an LLM judges the pool, and its
+judgements are compared with human ones on a sample before they are used.
+For each pair of need and document, the judge (Claude Opus~5.5) receives the
+description of the need, its criteria of relevance exactly as written in
+Appendix~\ref{sec:criteria}, which are the instructions the group follows,
+and the whole text of the document, and returns a binary judgement with a
+one-sentence justification, constrained to a JSON schema. The sample is
+every document the group had already judged, which the LLM judged without
+seeing our labels \todo{, plus four documents per need retrieved only by the
+new setups and judged by hand afterwards}. On these \todo{N} documents the
+LLM agreed with us in \todo{x}\% of the cases, a Cohen's
+kappa~\cite{cohen1960} of \todo{k}. The final judgements take the human
+label of every document that has one and the LLM label of the others, and
+every setup is evaluated against them. None of the evaluated setups uses an
+LLM, so no setup is judged by its own model. \todo{discuss the
+disagreements (results/llm\_disagreements.csv): in which needs and in which
+direction; and whether the order of the lexical setups is the same with the
+human and with the LLM judgements (evaluate.py --qrels human / llm)}
+
+\textbf{Metrics.} Besides P@10, AP and MAP, we report the normalized
+discounted cumulative gain at 10 (nDCG@10)~\cite{ndcg}, which, unlike P@10,
+gives more weight to the first positions, where a user looks first. With
+thirteen needs, a difference in MAP can be caused by a few needs, so we test
+whether each setup differs from the boosted setup with a two-sided paired
+randomization test on the AP of each need, with 10\,000 permutations, a test
+recommended for this kind of evaluation~\cite{smucker2007}. On the lexical
+setups alone, the boosted setup has an nDCG@10 of 0.75, against 0.54 for the
+baseline and 0.41 for the schemaless setup, and its advantage in AP is
+significant against both ($p = 0.020$ and $p = 0.003$).
+
+\textbf{Ablation studies.} To see which components explain the results, each
+is removed or replaced while the rest of the setup is kept. For the boosted
+setup, we remove in turn the filter by document type, the weights of the
+fields (every field and phrase field with weight 1) and the phrase proximity
+bonus (\texttt{pf2}). For semantic retrieval, we compare the summary passages
+with the passages of all sections, three ways of combining the passages of a
+document into its score (the best one, the sum of the three best, and the
+mean of those among the 300 nearest to the query), and the
+natural-language query with the keyword query of Section~\ref{sec:evaluation};
+for the hybrid setup, the fusion with the semantic setup over the summary
+only. The variants of each exploration are listed in its section.
+\todo{ablation results: one line per variant in Table~\ref{tab:allresults} or a
+separate table, and the figures results/pr\_ablation.png, pr\_semantic.png,
+pr\_hybrid.png}
+
+\begin{table}[ht]
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lccccc}
+    \toprule
+    Setup & MAP & P@10 & nDCG@10 & Better/worse & $p$ \\
+    \midrule
+    Schemaless & 0.25 & 0.38 & 0.41 & 2/11 & 0.003 \\
+    Baseline & 0.34 & 0.48 & 0.54 & 3/10 & 0.020 \\
+    Boosted & 0.54 & 0.66 & 0.75 & -- & -- \\
+    Semantic (summary) & \todo{} & & & & \\
+    Semantic & \todo{} & & & & \\
+    Hybrid & \todo{} & & & & \\
+    \todo{individual explorations} & & & & & \\
+    \bottomrule
+  \end{tabular}
+  \caption{Results of every setup on the extended pool; the last two columns
+  compare the AP of each need with the boosted setup. \todo{recompute the
+  lexical rows after the pool is extended}}
+  \label{tab:allresults}
+\end{table}
+
+\textbf{Discussion.} \todo{which approach wins in which needs and why, with
+examples of documents; trade-off between needs that depend on exact terms
+and needs that depend on meaning; effect on the order of the results (AP and
+nDCG against P@10); per-type curves}
+
+\subsection{Final System}
+\label{sec:finalsystem}
+\todo{configuration chosen for the final system and why, based on
+Table~\ref{tab:allresults}; the pipelines can be chained, and the rerank of
+the hybrid setup already tests hybrid retrieval followed by re-ranking; which explorations were incorporated and which
+were not; how the web application exposes it}
+
+\textbf{Web application.} The web application of Section~\ref{sec:demo}
+now offers every setup of Table~\ref{tab:allresults}, grouped by pipeline
+(Figure~\ref{fig:webapppipelines}). Under the search box it names the
+pipeline of the selected setup, its author and what it does. For query
+reformulation and pseudo-relevance feedback it lists the terms added to the
+query, and for the neural setups it shows, in each result, the passage that
+gave the document its score. A comparison mode shows the top 10 of every
+variant of a pipeline next to the boosted setup. The neural setups rank the
+50 best documents of a query, which are then filtered by season and shown 10
+per page, since the passage index has no season field.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{imgs/webapp_pipelines.png}
+  \caption{Cross-encoder re-ranking in the web application, with the
+  pipeline of the setup and the best passage of each result}
+  \Description{Search for drivers who came back after a serious injury,
+  between 1960 and 2010, with the setup "Re-rank Boosted (top 50)". A box
+  below the filters reads "Slide 13, Cross-encoder re-ranking, explored by
+  João Marques" and explains the pipeline. The first results are the 1990
+  Spanish Grand Prix and Chris Amon, each with its best passage.}
+  \label{fig:webapppipelines}
+\end{figure}
+
+% =====================================================================
+\section{CONCLUSION AND FUTURE WORK}
+\label{sec:conclusions}
+We built a reproducible collection of 2058 Formula One documents that joins
+the results of Jolpica F1 with the text of Wikipedia, characterized it, and
+indexed it in Apache Solr with a different analysis for narrative text, names
+and categories. On thirteen information needs judged by hand, our schema
+raises the MAP from 0.25 to 0.34 over Solr's default field types, and a setup
+that weights the sections of each document and filters by type raises it to
+0.54, and the average P@10 from 0.48 to 0.66, over a baseline that searches
+all the text as one field. A large part of the gain, judging by the top 10 lists, comes from removing
+documents of the wrong type and from favoring the summary, and needs whose
+words appear in almost every race report required queries made of short
+phrases. The needs that remain hard are those in which relevance
+depends on a relation between two facts, such as an accident and the change
+of layout that followed it, which a search based only on words cannot see.
+
+The most challenging part was turning Wikipedia into usable text: the API
+blocks one-request-per-page clients, the wikitext mixes prose with tables
+and templates, and some links led to disambiguation pages, which we solved
+with batched and cached requests, a prose-only parser and automatic link
+resolution.
+
+We then added semantic retrieval over passage embeddings and a hybrid
+ranking that fuses it with the boosted setup, and three individual
+explorations. \todo{main results: which setup is best, by how much, whether
+the difference is significant, and in which needs semantic retrieval helps
+or hurts}
+
+As future work, \todo{remaining limitations, e.g., relevance that depends on
+relations between facts, the size of the pool, a larger or domain-adapted
+embedding model, filters such as nationality or team in the web
+application}.
+
+% =====================================================================
+\onecolumn
+\raggedbottom
+\appendix
+\begin{multicols}{2}
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\columnbreak
+\setcounter{section}{0}
+
+\section{Example Document}
+\label{sec:example}
+Abridged race document (\texttt{race\_2021\_22}); long lists and texts are
+cut with ``\ldots''.
+
+{\footnotesize
+\begin{verbatim}
+{
+ "id": "race_2021_22",
+ "type": "race",
+ "title": "2021 Abu Dhabi Grand Prix",
+ "season": 2021, "round": 22,
+ "date": "2021-12-12",
+ "circuit": "Yas Marina Circuit",
+ "circuit_id": "circuit_yas_marina",
+ "country": "UAE",
+ "winner": ["Max Verstappen"],
+ "winning_team": ["Red Bull"],
+ "pole_position": ["Max Verstappen"],
+ "podium": ["Max Verstappen",
+   "Lewis Hamilton", "Carlos Sainz"],
+ "starters": 19, "finishers": 14,
+ "retirements": ["Sergio Perez: Engine",
+   "Nicholas Latifi: Accident", ...],
+ "driver_ids": ["driver_max_verstappen",
+   "driver_hamilton", ...],
+ "team_ids": ["team_red_bull",
+   "team_mercedes", ...],
+ "summary": "The 2021 Abu Dhabi Grand
+   Prix was a Formula One motor race...",
+ "race": "The race started at 17:00
+   local time on Sunday...",
+ "post_race": "In the laps before the
+   safety car, Hamilton was leading...",
+ "word_count": 5927,
+ "wikipedia_revid": 1373349274
+}
+\end{verbatim}
+}
+\end{multicols}
+
+\section{Relevance Criteria and Queries}
+\label{sec:criteria}
+Relevance criteria and query of each information need. The query \texttt{q}
+is the same in all three setups and is parsed by eDisMax with the default
+operator \texttt{OR}, so a document does not need to contain every word. The
+boosted setup also applies the filter \texttt{fq=type:<type>} and the field
+weights of Table~\ref{tab:weights}; the baseline searches every document in
+the \texttt{all\_text} field, and the schemaless setup searches the title and
+the ten text sections of an index without our schema. Results are sorted by score, and the top 10 are
+judged.
+
+{\small
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{p{0.6cm}p{1.2cm}p{5.6cm}p{5.2cm}p{4.2cm}}
+  \toprule
+  ID & Type & Relevant & Not relevant & Query \texttt{q} \\
+  \midrule
+  \endhead
+  N1 & race & The text says the pit-stop or tyre strategy (number or timing of
+  stops, tyre choice, an undercut) was decisive for who won. & Routine pit
+  stops only, or a strategy that changed positions outside the fight for the
+  victory. & \texttt{"pit stop" strategy undercut tyres "two-stop" "one-stop"
+  gamble} \\
+  N2 & race & Rain or wet conditions are mentioned \textbf{and} the result is
+  described as unusual (first win, small team, very few finishers). & A wet
+  race won by the favorite, or a surprising result unrelated to the weather.
+  & \texttt{rain wet surprise shock unexpected "first win" "only three"} \\
+  N3 & race & The safety car clearly affected the final order or the fight
+  for the victory, or its use was controversial. & The safety car is only
+  mentioned in passing, with no effect on the result. & \texttt{"safety car"
+  "under the safety car"\textasciitilde 2 controversial "lost the
+  lead"\textasciitilde 3 "wiped out"\textasciitilde 2 "lead
+  was"\textasciitilde 2 advantage benefited "pitted under"\textasciitilde 3
+  "cost him"\textasciitilde 2} \\
+  N4 & race & A collision or contact between two drivers of the same team
+  during the race. & Collisions between drivers of different teams; near
+  misses. & \texttt{"collided with his teammate"\textasciitilde 4 "collided
+  with his team-mate"\textasciitilde 4 "contact with his
+  teammate"\textasciitilde 4 "contact with his team-mate"\textasciitilde 4
+  "teammates collided"\textasciitilde 3 "team-mates collided"\textasciitilde 3
+  "teammate collided"\textasciitilde 3 "team-mate collided"\textasciitilde 3
+  "the two cars collided"\textasciitilde 2} \\
+  N5 & race & A death during the Grand Prix weekend (practice, qualifying or
+  race). & Deaths at other events mentioned only as context; serious
+  accidents without fatalities. & \texttt{fatal accident killed died death}
+  \\
+  N6 & race & A disqualification or exclusion from the race or qualifying for
+  a \textbf{technical} reason. & Disqualifications for behavior (ignoring a
+  black flag, pushing the car) or time penalties. & \texttt{disqualified
+  disqualification illegal underweight technical infringement excluded} \\
+  N7 & driver & The biography describes a serious injury that interrupted the
+  career \textbf{and} a return to racing. & Injuries without a break in the
+  career; injuries that ended it; fatal accidents. & \texttt{serious injury
+  injured recovered returned comeback hospital burns} \\
+  N8 & driver & The biography mentions a win or a notable result at Le Mans
+  or the Indianapolis 500. & Participation without a notable result; Le Mans
+  mentioned for other reasons, such as the 1955 disaster. & \texttt{"Le Mans"
+  Indianapolis "Indy 500" won victory} \\
+  N9 & team & The team history describes a withdrawal or collapse caused by
+  financial difficulties. & Teams sold or renamed without a financial crisis;
+  financial problems the team overcame. & \texttt{financial bankrupt
+  bankruptcy debts administration collapsed funding liquidation} \\
+  N10 & team & The team created or pioneered a technical solution that was
+  later banned. & General bans that affected every team equally, such as the
+  end of turbo engines in 1989; innovations never banned. &
+  \texttt{innovation banned outlawed prohibited "fan car" "six-wheeled"
+  "ground effect"} \\
+  N11 & team & The team changed its name after being sold, or was acquired by
+  another company or owner. & Changes of sponsor or engine only; teams that
+  simply closed. & \texttt{renamed rebranded "taken over" takeover bought
+  purchased acquired sold} \\
+  N12 & circuit & The text links a change to the layout (a chicane, a
+  redesigned corner, a shorter track) to a serious accident. & Accidents
+  without a layout change; changes for commercial or length reasons. &
+  \texttt{accident crash fatal death chicane redesigned modified safety
+  layout changed altered} \\
+  N13 & circuit & Drivers or teams boycotted or refused to race at the circuit
+  for safety reasons, or considered it too dangerous. & Political or
+  contractual boycotts; accidents mentioned without criticism of the
+  circuit's safety. & \texttt{boycott boycotted refused dangerous unsafe
+  "safety concerns" protest criticized drivers} \\
+  \bottomrule
+\end{longtable}
+}
+
+\section{Natural-Language Queries}
+\label{sec:nlqueries}
+Query in natural language of each information need, used by the semantic
+setups and by the semantic half of the hybrid setup; the lexical setups keep
+the queries of Appendix~\ref{sec:criteria}.
+
+{\small
+\begin{longtable}{p{0.6cm}p{14cm}}
+  \toprule
+  ID & Query \\
+  \midrule
+  \endhead
+  N1 & Races where the winner was decided by the pit stop or tyre strategy \\
+  N2 & Races held in the rain or in wet conditions that ended with a surprising result \\
+  N3 & Races where a safety car period changed who won the race \\
+  N4 & Races where two drivers from the same team collided with each other \\
+  N5 & Grand Prix weekends in which a driver was killed in an accident \\
+  N6 & Races where a car was disqualified for a technical infringement \\
+  N7 & Drivers who came back to racing after recovering from a serious injury \\
+  N8 & Drivers who won or had success at the 24 Hours of Le Mans or the Indianapolis 500 \\
+  N9 & Teams that went bankrupt or collapsed because of financial problems \\
+  N10 & Teams that introduced a technical innovation that was later banned by the rules \\
+  N11 & Teams that were renamed or taken over by another company \\
+  N12 & Circuits whose layout was changed after a serious or fatal accident \\
+  N13 & Circuits that drivers boycotted or considered too dangerous to race on \\
+  \bottomrule
+\end{longtable}
+}
+
+\section{Additional Figures}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}{\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{imgs/word_count_distribution.png}
+  \caption{Words per document, by document type (log scale)}
+  \Description{Four histograms, one per document type, with words per
+  document on a logarithmic axis from 100 to over 10000. Race documents peak
+  around 1000 words; driver documents are spread evenly between 100 and 3000
+  words; team and circuit documents are fewer and peak around 1000 words.}
+  \label{fig:wordcount}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/driver_nationalities.png}
+    \caption{Driver nationalities}
+    \Description{Horizontal bar chart of driver nationalities. British (142) and American (131) are the largest groups, followed by Italian, French and German.}
+    \label{fig:nationalities}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/race_field_coverage.png}
+    \caption{Share of race documents with each text field}
+    \Description{Bar chart of the percentage of race documents with each text field: summary 100\%, race 85\%, qualifying 42\%, background 38\%, post-race 27\% and other 11\%.}
+    \label{fig:coverage}
+  \end{minipage}
+\end{figure}
+
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/zipf.png}
+    \caption{Term frequency versus rank}
+    \Description{Log-log plot of term frequency against term rank. The points follow a dashed reference line of slope minus one for most of the range, lie above it for ranks 10 to 2000 and fall below it after rank 3000, ending in a flat line at frequency one.}
+    \label{fig:zipf}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/heaps.png}
+    \caption{Vocabulary growth}
+    \Description{Line chart of vocabulary size against tokens processed. The curve rises steeply to about 28000 terms at 1.1 million tokens, then grows slowly to about 32000 at 2.5 million tokens, and rises again to 34348 at the end.}
+    \label{fig:heaps}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/driver_words_vs_entries.png}
+    \caption{Driver article length versus race entries}
+    \Description{Log-log scatter plot of words in each driver article against the number of race entries. Drivers with one to three entries range from 100 to about 2500 words, and length grows with the number of entries up to over 10000 words for drivers with more than 200 entries.}
+    \label{fig:driverwords}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}{\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{imgs/precision_recall_by_type.png}
+  \caption{Interpolated precision-recall curve of each setup, by document type}
+  \Description{Four line charts of interpolated precision against recall,
+  one per document type, each with one line for each setup. The boosted line
+  is above the baseline for races, teams and circuits; for drivers the
+  baseline is above it up to recall 0.6, and the schemaless line is at 0.}
+  \label{fig:prtype}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}{\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{imgs/top_terms.png}
+  \caption{Most frequent terms per document type, without stopwords}
+  \Description{Four horizontal bar charts with the most frequent terms of
+  race, driver, team and circuit documents. Race is led by ``race'' and
+  ``lap''; driver by ``race'' and ``prix''; team by ``team'' and ``season'';
+  circuit by ``circuit'' and ``race''.}
+  \label{fig:topterms}
+  \end{minipage}
+\end{figure}
+
+\clearpage
+\section{Domain Conceptual Model}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,
+                   height=0.95\textheight,
+                   keepaspectratio]{imgs/conceptual_model.png}
+  \caption{Domain conceptual model.}
+  \label{fig:model}
+\end{figure}
+
+\section{Use of Generative AI}
+\label{sec:genai}
+\todo{review and complete with the tools and prompts each author used}
+We used Claude (Anthropic) through Claude Code to write and review code of
+the retrieval setups, of the evaluation and of the web application, and to
+draft parts of this report, which we revised. Claude Opus~5.5 was also used
+as a relevance judge (Section~\ref{sec:extended}): it judged the documents of
+the pool that nobody had judged, its judgements were compared with ours with
+Cohen's kappa, and they never replaced a human judgement.
+
+
+\end{document}

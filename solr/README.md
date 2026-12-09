@@ -33,22 +33,67 @@ Requisitos: Docker e a coleção já gerada (`cd pipeline && make` cria `data/pr
 
 Interface do Solr: http://localhost:8983 → *Core Selector* `f1`.
 
-### Pesquisa semântica e híbrida
+### Explorações: um pipeline dos slides por membro
+
+Cada exploração é um dos pipelines dos slides **"Information Retrieval Pipelines"** da cadeira.
+O número do slide está na chave de cada família em `queries.json` (`"families"`), no nome das
+figuras (`results/pr_s13_cross_encoder.png` = slide 13) e na webapp (etiqueta `SLIDE 13`).
+O guia [docs/exploracoes.md](../docs/exploracoes.md) explica cada uma caixa a caixa.
+
+| Slide | Pipeline | Responsável | Código | Sistemas em `queries.json` |
+|---|---|---|---|---|
+| 1 | BM25 baseline (referência) | — | parâmetros do Solr | `boosted`, `simple`, `schemaless` |
+| 1 | BM25 baseline: ablação do boosted | — | parâmetros do Solr | `boosted_no_filter`, `boosted_no_weights`, `boosted_no_proximity` |
+| 2 | Query reformulation (thesaurus) | Emilie Kernivinen | `synonyms.py`, `synonyms.txt` | `synonyms` (peso 0.5), `synonyms_full` (peso 1) |
+| 3 | Pseudo-relevance feedback | José Ferreira | `prf.py` | `prf` (10 docs, 10 termos), `prf_docs5`, `prf_terms20` |
+| 7 + 8 | Dense retrieval + multi-vector documents | João Ferreira | `semantic.py`, `pipeline/embed.py` | `semantic` (max), `semantic_summary`, `semantic_mean`, `semantic_sum` (3 melhores), `semantic_keywords` (query `q` em vez de `q_nl`) |
+| 11 | Hybrid retrieval (RRF) | João Ferreira | `semantic.py` (`rrf`) | `hybrid`, `hybrid_summary` |
+| 13 | Cross-encoder re-ranking | João Marques | `rerank.py` | `rerank` (top 50 do boosted), `rerank_d20`, `rerank_hybrid` (slides 11 → 13 encadeados) |
+| 18 | LLM relevance judgements (avaliação, não é um sistema) | grupo | `llm_judge.py` | — |
 
 ```bash
-cd pipeline && make embed && cd ..   # passagens de ≤180 palavras + vetores (all-MiniLM-L6-v2) -> data/processed/passages.json
-./solr/startup.sh                    # agora cria também o core f1_passages (DenseVectorField, HNSW, cosseno)
-.venv/bin/python solr/search.py semantic_summary semantic hybrid   # só os sistemas novos
-# julgar as linhas novas (relevant vazio) em solr/qrels/*.csv
-.venv/bin/python solr/evaluate.py    # + nDCG@10 e teste de randomização contra o boosted
+cd pipeline && make embed && cd ..   # passagens de ≤180 palavras + vetores -> data/processed/passages.json
+./solr/startup.sh                    # cria também o core f1_passages (DenseVectorField, HNSW, cosseno)
+.venv/bin/python solr/search.py                 # todos os sistemas (~15 min em CPU: o reranking é lento)
+.venv/bin/python solr/search.py prf prf_docs5   # só alguns
+.venv/bin/python solr/evaluate.py
 ```
 
-- `semantic_summary`: kNN só nas passagens do resumo; `semantic`: em todas; cada documento vale a sua melhor passagem.
-- `hybrid`: Reciprocal Rank Fusion do top 100 do `boosted` e do `semantic`.
-- As queries semânticas usam o campo `q_nl` de cada need em `queries.json` (linguagem natural), não o `q`.
-- O código está em `semantic.py`. A webapp só mostra, por agora, os sistemas lexicais.
+- As queries semânticas (e o cross-encoder) usam o campo `q_nl` de cada need (linguagem natural), não o `q`.
+- O cross-encoder (`cross-encoder/ms-marco-MiniLM-L6-v2`) é descarregado na primeira utilização (~90 MB).
+- O HNSW é aproximado: depois de reindexar (`startup.sh`), os documentos mais fundos de `semantic_mean` e
+  `hybrid` podem mudar 1 ou 2 posições. Para os resultados serem coerentes, correr todos os sistemas
+  depois da mesma indexação.
+- Os termos acrescentados pelo PRF e pelos sinónimos ficam em `results/expansions/<sistema>.json` (exemplos para o relatório).
+- O `evaluate.py` gera também `results/judgements.csv` (sequências RNRrn… de cada sistema e need:
+  maiúsculas = julgado por nós, minúsculas = julgado pelo LLM, `?` = por avaliar),
+  `results/ap_heatmap.png` (AP de todos os sistemas) e uma curva P-R por família: `results/pr_<família>.png`.
 - Instalar o torch só de CPU evita descarregar ~2 GB de CUDA:
   `.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu`
+
+### Julgamentos com LLM (slide 18)
+
+O pool tem centenas de documentos por julgar. O slide 18 propõe julgá-los com um LLM e **verificar o LLM
+contra pessoas numa amostra**, com o Cohen's κ. Aqui a amostra são todos os documentos que já julgámos à mão.
+
+```bash
+.venv/bin/pip install anthropic
+ant auth login        # ou: export ANTHROPIC_API_KEY=...
+.venv/bin/python solr/llm_judge.py --dry-run    # quantos pedidos e o tamanho aproximado, sem chamar a API
+.venv/bin/python solr/llm_judge.py --limit 20   # experimentar com 20
+.venv/bin/python solr/llm_judge.py              # julgar o resto (pode ser interrompido e retomado)
+.venv/bin/python solr/llm_judge.py sample 4     # 4 documentos por need, só julgados pelo LLM, para julgarmos à mão
+.venv/bin/python solr/evaluate.py               # usa o nosso julgamento quando existe, senão o do LLM, e mostra o κ
+```
+
+- O LLM (Claude, `claude-opus-5-5`) recebe a necessidade, os **mesmos critérios** que nós seguimos
+  (`relevant` e `not_relevant` de cada need em `queries.json`) e o texto **completo** do documento.
+- As respostas ficam em `qrels/llm.csv`, com uma frase de justificação. **Nunca substituem** os nossos julgamentos
+  nos `qrels/N*.csv`: o `evaluate.py` usa o nosso quando existe e o do LLM só onde ninguém julgou.
+- `evaluate.py --qrels human` avalia só com os nossos julgamentos (para comparar); `--qrels llm` só com os do LLM.
+- `results/llm_agreement.json` tem o κ global e por need; `results/llm_disagreements.csv` lista os casos em que
+  discordamos, com a justificação do LLM (bons exemplos para a discussão do relatório).
+- O uso do LLM para julgar tem de ser declarado no anexo de IA generativa do relatório.
 
 ### Voltar a ligar a app de pesquisa
 
@@ -64,6 +109,12 @@ Abrir http://localhost:8000. Para desligar: `Ctrl+C` no terminal da app e `docke
 - Se o `docker start` disser que o `meic_solr` não existe, correr `./solr/startup.sh` em vez dele.
 - Se a app der `Address already in use`, já está ligada: basta abrir o link.
 - Depois de mudar o `queries.json`, reiniciar a app, porque ela só o lê ao arrancar.
+- O menu **RANKING** tem todos os sistemas, agrupados por slide. Por baixo aparece o slide, quem explorou
+  e o que o pipeline faz; o PRF e os sinónimos mostram os termos acrescentados à query, e os sistemas
+  neurais mostram a melhor passagem de cada documento. **COMPARE VARIANTS** põe lado a lado todas as
+  variantes da família escolhida e o Boosted.
+- Os sistemas neurais (slides 7+8, 11 e 13) devolvem o seu top 50; a primeira pesquisa demora uns segundos
+  a carregar o modelo. Precisam do core `f1_passages` (`make embed` e `startup.sh`).
 
 ---
 
@@ -75,8 +126,11 @@ Abrir http://localhost:8000. Para desligar: `Ctrl+C` no terminal da app e `docke
 | `schema.json` | Como é que o Solr analisa o texto de cada campo? |
 | `queries.json` | O que pesquiso para cada necessidade, e com que configuração (sistema)? |
 | `search.py` | O que é que o Solr devolve para cada query? |
+| `synonyms.py`, `prf.py`, `semantic.py`, `rerank.py` | As explorações (slides 2, 3, 7+8+11 e 13) |
 | `qrels/N*.csv` | Desses resultados, quais são realmente relevantes? (**preenchido à mão**) |
+| `llm_judge.py`, `qrels/llm.csv` | Julgamentos do LLM para o que falta julgar, e a concordância connosco (slide 18) |
 | `evaluate.py` | Quão bom é cada sistema? |
+| `webapp.py`, `web/` | A app de pesquisa, com todos os sistemas agrupados por slide |
 | `results/` | Gerado: rankings, `metrics.csv` e `precision_recall.png` |
 
 ---
@@ -329,7 +383,8 @@ Uma corrida à chuva ganha pelo favorito não conta.
 Se o excerto não chegar para decidir, ver o documento completo na interface
 (`q=id:race_1996_06`, `fl=*`) ou na Wikipedia.
 
-> As avaliações de relevância têm de ser feitas por nós, não por IA.
+> Os julgamentos dos `qrels/N*.csv` são feitos por nós. Os do LLM ficam à parte, em `qrels/llm.csv`
+> (ver "Julgamentos com LLM"), e só são usados onde nenhum de nós julgou.
 
 ### `evaluate.py` — calcula as métricas
 

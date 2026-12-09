@@ -1,26 +1,48 @@
-"""Local web interface for the F1 Solr collection."""
+"""Local web interface for the F1 Solr collection.
+
+Every system of queries.json can be searched, grouped by family; each family is one of the retrieval
+pipelines of the course slides "Information Retrieval Pipelines" (its slide number is shown):
+    lexical systems (slide 1)          sent to Solr as they are, with highlighting, facets and pages
+    "synonyms", "prf" (slides 2 and 3) the query is rewritten first (search.expand_query), then
+                                       searched like the lexical system they are based on
+    "semantic", "hybrid", "rerank"     ranked in Python by search.run (slides 7+8, 11 and 13); the
+     (neural)                          top NEURAL_ROWS documents are then read from Solr, filtered
+                                       by season and paginated here
+"""
 import difflib
 import json
 import os
 import re
-from collections import Counter
+import threading
+from collections import Counter, OrderedDict
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
+
+import search as pipelines
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(HERE, 'web')
 SOLR_URL = os.environ.get('SOLR_URL', 'http://localhost:8983/solr/f1/select')
 with open(os.path.join(HERE, 'queries.json'), encoding='utf-8') as file:
     CONFIG = json.load(file)
-# Semantic and hybrid systems (with a "mode") are computed by solr/semantic.py, not sent to Solr as they are
-SYSTEMS = {name: params for name, params in CONFIG['systems'].items() if 'mode' not in params}
+SYSTEMS = CONFIG['systems']
+FAMILIES = [{'key': key, **{k: v for k, v in family.items() if k != 'systems'},
+             'systems': [{'name': name, 'label': label, 'mode': SYSTEMS[name].get('mode', 'lexical')}
+                         for name, label in family['systems'].items()]}
+            for key, family in CONFIG['families'].items()]
+NEURAL = ('semantic', 'hybrid', 'rerank')
+EXPANSION = ('synonyms', 'prf')
+NEURAL_ROWS = 50  # documents ranked by a neural system, shown 10 per page
+_neural_lock = threading.Lock()  # one model run at a time (the models are loaded once, on first use)
+_neural_cache = OrderedDict()  # (system, query, type, seasons) -> ranked documents, last 32 searches
 # Fields that hold a single value in our schema; the schemaless core guesses every text field as
 # multivalued, so its single values come back as one-element lists and are unwrapped.
 with open(os.path.join(HERE, 'schema.json'), encoding='utf-8') as file:
     SINGLE_VALUED = {f['name'] for f in json.load(file)['add-field'] if not f.get('multiValued')}
-NEEDS = [{'id': n['id'], 'need': n['need'], 'type': n['type'], 'q': n['q']} for n in CONFIG['needs']]
+NEEDS = [{'id': n['id'], 'need': n['need'], 'type': n['type'], 'q': n['q'], 'q_nl': n['q_nl']}
+         for n in CONFIG['needs']]
 
 TYPES = ('race', 'driver', 'team', 'circuit')
 ROWS = 10
@@ -110,6 +132,61 @@ def parse_year(value):
     return year
 
 
+def neural_ranking(system, query, doc_type, seasons):
+    """Top NEURAL_ROWS documents of a semantic, hybrid or rerank system, as search.run gives them."""
+    key = (system, query, doc_type, seasons)
+    if key in _neural_cache:
+        _neural_cache.move_to_end(key)
+        return _neural_cache[key]
+    need = {'q': query, 'q_nl': query, 'type': None if doc_type == 'all' else doc_type,
+            'filters': [seasons] if seasons else []}
+    with _neural_lock:
+        ranked = pipelines.run(SYSTEMS, system, need, NEURAL_ROWS)
+    _neural_cache[key] = ranked
+    if len(_neural_cache) > 32:
+        _neural_cache.popitem(last=False)
+    return ranked
+
+
+def neural_search(system, query, doc_type, seasons, page):
+    """Response of a neural system: its ranking, with the fields and highlights of each document read
+    from Solr (dense retrieval cannot filter by season, so the season filter is applied here)."""
+    ranked = neural_ranking(system, query, doc_type, seasons)
+    ids = [doc['id'] for doc in ranked]
+    params = [('q', '{!terms f=id}' + ','.join(ids)), ('rows', len(ids) or 1), ('fl', FIELDS), ('wt', 'json'),
+              ('hl', 'true'), ('hl.method', 'unified'), ('hl.q', query), ('hl.qparser', 'edismax'),
+              ('qf', SYSTEMS['boosted']['qf']), ('hl.fl', TEXT_FIELDS), ('hl.snippets', 2), ('hl.fragsize', 180),
+              ('hl.fragsizeIsMinimum', 'false'), ('hl.requireFieldMatch', 'false'),
+              ('hl.tag.pre', HL_PRE), ('hl.tag.post', HL_POST)]
+    if seasons:
+        params.append(('fq', seasons))
+    data = solr(params) if ids else {'response': {'docs': []}, 'highlighting': {}}
+    found = {doc['id']: doc for doc in data['response']['docs']}
+    highlighting = data.get('highlighting', {})
+    docs = []
+    for item in ranked:
+        doc = found.get(item['id'])
+        if not doc:
+            continue  # outside the chosen seasons
+        doc['score'] = item['score']
+        if item.get('passage'):
+            doc['passage'], doc['section'] = item['passage'], item['section']
+        fragments = [f for field in highlighting.get(doc['id'], {}).values() for f in field]
+        doc['snippet'] = ' … '.join(' '.join(f.split()) for f in fragments[:2])
+        docs.append(doc)
+    start = (page - 1) * ROWS
+    return {
+        'total': len(docs),
+        'page': page,
+        'pages': (len(docs) + ROWS - 1) // ROWS,
+        # counts of the ranked documents only: with a type filter, the other types are unknown
+        'types': dict(Counter(doc['type'] for doc in docs)),
+        'types_partial': doc_type != 'all',
+        'results': docs[start:start + ROWS],
+        'ranked': len(ranked),
+    }
+
+
 class SearchHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=WEB_DIR, **kwargs)
@@ -122,6 +199,8 @@ class SearchHandler(SimpleHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == '/api/needs':
             return self.send_json(200, {'needs': NEEDS})
+        if path == '/api/systems':
+            return self.send_json(200, {'families': FAMILIES, 'default': 'boosted', 'rows': NEURAL_ROWS})
         if path != '/api/search':
             return super().do_GET()
 
@@ -145,23 +224,55 @@ class SearchHandler(SimpleHTTPRequestHandler):
             message = str(error) if 'invalid literal' not in str(error) else 'Use numbers for page and seasons.'
             return self.send_json(400, {'error': message})
 
-        core = SYSTEMS[system].get('core')
-        settings = {k: v for k, v in SYSTEMS[system].items() if k not in ('filter_type', 'core')}
-        filters = []
-        if doc_type != 'all':
-            filters.append(f'{{!tag=type}}type:{doc_type}')
-        seasons = season_filter(start, end)
-        if seasons:
-            filters.append(seasons)
+        mode = SYSTEMS[system].get('mode', 'lexical')
         corrected = None
         try:
             typos = unknown_words(query) if get('exact') != '1' else []
             corrected = correct(query, typos) if typos else None
         except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, KeyError):
             pass  # the main search below reports the error
+        seasons = season_filter(start, end)
+
+        if mode in NEURAL:
+            try:
+                response = neural_search(system, corrected or query, doc_type, seasons, page)
+            except HTTPError as error:
+                if 'f1_passages' in error.url:
+                    return self.send_json(503, {'error': 'Semantic search needs the passage core f1_passages: '
+                                                         'run `make embed` in pipeline/ and solr/startup.sh again.'})
+                message = error.read().decode('utf-8', errors='replace')
+                return self.send_json(502, {'error': f'Solr rejected the search: {message[:500]}'})
+            except (URLError, TimeoutError, ConnectionError) as error:
+                return self.send_json(503, {'error': f'Cannot reach Solr at {core_url()}: {error}'})
+            except (ImportError, OSError) as error:
+                return self.send_json(503, {'error': f'The neural model could not be loaded: {error}'})
+            return self.send_json(200, {'corrected': corrected, 'marks': [HL_PRE, HL_POST], 'mode': mode,
+                                        **response})
+
+        expansion = None
+        searched = corrected or query
+        if mode in EXPANSION:
+            need = {'q': searched, 'q_nl': searched, 'type': None if doc_type == 'all' else doc_type,
+                    'filters': [seasons] if seasons else []}
+            try:
+                searched, expansion = pipelines.expand_query(SYSTEMS, system, need)
+            except HTTPError as error:
+                message = error.read().decode('utf-8', errors='replace')
+                return self.send_json(502, {'error': f'Solr rejected the search: {message[:500]}'})
+            except (URLError, TimeoutError, ConnectionError) as error:
+                return self.send_json(503, {'error': f'Cannot reach Solr at {core_url()}: {error}'})
+            system = SYSTEMS[system]['base']
+
+        core = SYSTEMS[system].get('core')
+        settings = {k: v for k, v in SYSTEMS[system].items() if k not in ('filter_type', 'core')}
+        filters = []
+        if doc_type != 'all':
+            filters.append(f'{{!tag=type}}type:{doc_type}')
+        if seasons:
+            filters.append(seasons)
         query_params = [
             *settings.items(),
-            ('q', corrected or query),
+            ('q', searched),
             ('start', (page - 1) * ROWS),
             ('rows', ROWS),
             ('fl', FIELDS),
@@ -204,6 +315,8 @@ class SearchHandler(SimpleHTTPRequestHandler):
         total = results['numFound']
         self.send_json(200, {
             'corrected': corrected,
+            'mode': mode,
+            'expansion': expansion,
             'total': total,
             'page': page,
             'pages': (total + ROWS - 1) // ROWS,

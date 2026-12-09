@@ -145,7 +145,14 @@ h1 span { color: var(--lime); }
 }
 .quick-searches button:hover { border-color: var(--lime); color: var(--lime); }
 .results-section { max-width: 760px; margin: 64px auto 0; }
-.results-section:has(.compare) { max-width: 1400px; }
+/* Comparison columns use the width of the window, not of the text column */
+.results-section:has(.compare) {
+  position: relative;
+  left: 50%;
+  width: min(1700px, calc(100vw - 48px));
+  max-width: none;
+  transform: translateX(-50%);
+}
 .correction { margin: 0 0 16px; color: #bbc5d3; font-size: 14px; }
 .correction strong { color: var(--lime); }
 .correction .link {
@@ -217,7 +224,13 @@ h1 span { color: var(--lime); }
 .rank { color: #647187; font: 500 11px "DM Mono", monospace; }
 .badge.both { border-color: var(--lime); color: var(--lime); }
 .result-card.shared { border-color: #d3f36b55; }
-.results.compare { grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: start; }
+.results.compare {
+  grid-template-columns: repeat(var(--columns, 3), minmax(250px, 1fr));
+  gap: 18px;
+  align-items: start;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
 .compare-column { display: grid; gap: 12px; min-width: 0; }
 .compare-column h3 {
   display: flex;
@@ -270,3 +283,46 @@ footer {
 @media (max-width: 1000px) {
   .results.compare { grid-template-columns: 1fr; }
 }
+
+/* Which slide of "Information Retrieval Pipelines" the selected system is, and what it does */
+.pipeline-note {
+  margin-top: 16px;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--red);
+  border-radius: 6px;
+  background: #121927;
+}
+.pipeline-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.pipeline-note .slide {
+  padding: 3px 7px;
+  border-radius: 3px;
+  color: #171d28;
+  background: var(--lime);
+  font: 600 10px "DM Mono", monospace;
+  letter-spacing: .1em;
+}
+.pipeline-note .pipeline-name { font: 600 15px "Space Grotesk", sans-serif; }
+.pipeline-note .author { margin-left: auto; color: #8290a4; font: 10px "DM Mono", monospace; letter-spacing: .08em; }
+.pipeline-note p { margin: 8px 0 0; color: #a9b5c6; font-size: 13px; line-height: 1.55; }
+.pipeline-note .comparing { color: #d3f36bcc; font-size: 12px; }
+.expansion { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 18px; }
+.expansion-label { width: 100%; color: #758399; font: 500 10px "DM Mono", monospace; letter-spacing: .14em; }
+.expansion-term {
+  padding: 4px 9px;
+  border: 1px solid #d3f36b66;
+  border-radius: 14px;
+  color: var(--lime);
+  font: 11px "DM Mono", monospace;
+}
+.expansion-none { color: #8290a4; font-size: 12px; }
+.column-expansion { margin: 0; color: #9fb35a; font: 10px/1.5 "DM Mono", monospace; overflow-wrap: anywhere; }
+.passage-label {
+  display: inline-block;
+  margin-top: 12px;
+  color: #758399;
+  font: 500 9px "DM Mono", monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.passage-label + .snippet { margin-top: 4px; }
