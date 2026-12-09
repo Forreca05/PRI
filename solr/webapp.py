@@ -250,7 +250,9 @@ class SearchHandler(SimpleHTTPRequestHandler):
                                         **response})
 
         expansion = None
+        extra_params = []
         searched = corrected or query
+        orig_system = system
         if mode in EXPANSION:
             need = {'q': searched, 'q_nl': searched, 'type': None if doc_type == 'all' else doc_type,
                     'filters': [seasons] if seasons else []}
@@ -265,6 +267,8 @@ class SearchHandler(SimpleHTTPRequestHandler):
 
         core = SYSTEMS[system].get('core')
         settings = {k: v for k, v in SYSTEMS[system].items() if k not in ('filter_type', 'core')}
+        if mode == 'prf' and SYSTEMS[orig_system].get('isolate_pf2', True) and expansion:
+            settings, searched, extra_params = pipelines.prf.isolated_query(settings, corrected or query, expansion)
         filters = []
         if doc_type != 'all':
             filters.append(f'{{!tag=type}}type:{doc_type}')
@@ -272,6 +276,7 @@ class SearchHandler(SimpleHTTPRequestHandler):
             filters.append(seasons)
         query_params = [
             *settings.items(),
+            *extra_params,
             ('q', searched),
             ('start', (page - 1) * ROWS),
             ('rows', ROWS),

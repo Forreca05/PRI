@@ -5,20 +5,21 @@ assumed relevant -> expanded query (query + top terms) -> BM25 second pass.
 
 The keyword queries miss documents that describe the need with other words. Pseudo-relevance
 feedback takes those words from the collection itself: the top documents of a first search are
-assumed to be relevant, and the terms that are frequent in them but rare in the collection are
-added to the query (Rocchio-style expansion, with term selection by tf-idf):
+assumed to be relevant, and the terms that are characteristic of them are added to the query
+(RM3-style expansion over Rocchio TF-IDF term selection):
 
-    1. the base system retrieves its top `docs` documents (the feedback set);
-    2. their text is analyzed by Solr with the same analyzer as the text fields (f1_text), so
-       candidate terms are stems, as in the index;
-    3. a candidate must appear in at least `min_docs` feedback documents (this discards names of
-       the drivers or races of a single document) and not already be in the query;
-    4. score(t) = sum over the feedback documents of tf(t, d) / |d|  *  log(N / df(t)),
-       with df(t) the number of documents of the collection that contain t;
-    5. the `terms` best terms are appended to the query with the boost weight * score / best score,
-       written in their most frequent surface form so that the query stays readable.
-
-The expanded query is then run with the parameters of the base system.
+    1. the base system retrieves its top `docs` documents with their first-pass BM25 scores;
+    2. their text fields are analyzed by Solr with the same analyzer as the index (f1_text),
+       yielding Porter stems paired with their surface forms;
+    3. a candidate stem must appear in at least `min_docs` feedback documents, not already be in
+       the query, not belong to the structured entity stoplist (drivers, teams, circuits,
+       locations, nationalities, months) when `exclude_entities=True`, and have
+       0 < df(t) <= max_df * N within the active document type (`type_idf=True`);
+    4. score(t) = sum over feedback documents d of (score_d / max_score) * (tf_w(t, d) / |d|_w)
+       * log(N / df(t)), where tf_w and |d|_w weight each section by its schema boost;
+    5. the `terms` best terms are added with boost weight * score / sum(top scores) (`rm3_norm=True`)
+       or weight * score / best_score (`rm3_norm=False`), isolated from `pf2` bigram proximity
+       boosts in the second-pass eDisMax query so added terms do not form spurious phrases.
 """
 import json
 import math
@@ -155,7 +156,8 @@ def entity_stems() -> set:
 def expansion_terms(query: str, feedback: list, terms: int = 10, min_docs: int = 3,
                     weight: float = 0.5, doc_type: str | None = None, type_idf: bool = True,
                     max_df: float = 0.35, exclude_entities: bool = True,
-                    score_weighted: bool = True, field_weighted: bool = True) -> list:
+                    score_weighted: bool = True, field_weighted: bool = True,
+                    rm3_norm: bool = True) -> list:
     """[(surface form, boost)] of the best expansion terms for the query."""
     in_query = {stem for stem, _ in analyze(query)}
     blocked = entity_stems() if exclude_entities else set()
@@ -187,8 +189,20 @@ def expansion_terms(query: str, feedback: list, terms: int = 10, min_docs: int =
     )[:terms]
     if not scored:
         return []
-    best = scored[0][0]
-    return [(surfaces[stem].most_common(1)[0][0], round(weight * score / best, 2)) for score, stem in scored]
+    denom = sum(score for score, _ in scored) if rm3_norm else scored[0][0]
+    digits = 3 if rm3_norm else 2
+    return [(surfaces[stem].most_common(1)[0][0], round(weight * score / denom, digits)) for score, stem in scored]
+
+
+def isolated_query(settings: dict, q0: str, expansion: list) -> tuple:
+    """Build a two-clause Lucene query so pf2 proximity boosts apply only to q0, not expansion terms."""
+    params = dict(settings)
+    if not expansion:
+        return params, q0, []
+    params.pop('defType', None)
+    q0_clause = '{!edismax qf=$qf pf2=$pf2 ps2=$ps2 v=$q0}' if 'pf2' in params else '{!edismax qf=$qf v=$q0}'
+    q = f'_query_:"{q0_clause}" _query_:"{{!edismax qf=$qf pf2=\'\' v=$q_exp}}"'
+    return params, q, [('q0', q0), ('q_exp', ' '.join(expansion))]
 
 
 def expand(query: str, feedback: list, **options) -> tuple:
