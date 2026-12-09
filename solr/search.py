@@ -75,10 +75,12 @@ def expand_query(systems: dict, name: str, need: dict) -> tuple:
     doc_type = need.get('type') if base_params.get('filter_type', True) else None
     feedback = run(systems, params['base'], need, params.get('docs', 10))  # first pass, assumed relevant
     query, added = prf.expand(
-        need['q'], [doc['id'] for doc in feedback], terms=params.get('terms', 10),
+        need['q'], feedback, terms=params.get('terms', 10),
         min_docs=params.get('min_docs', 3), weight=params.get('weight', 0.5),
         doc_type=doc_type, type_idf=params.get('type_idf', True), max_df=params.get('max_df', 0.35),
         exclude_entities=params.get('exclude_entities', True),
+        score_weighted=params.get('score_weighted', True),
+        field_weighted=params.get('field_weighted', True),
     )
     return query, [f'{term}^{boost}' for term, boost in added]
 

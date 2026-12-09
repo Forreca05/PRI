@@ -30,6 +30,12 @@ from collections import Counter
 SOLR = 'http://localhost:8983/solr/f1'
 TEXT_FIELDS = ['summary', 'background', 'qualifying', 'race', 'post_race', 'other',
                'biography', 'history', 'layout', 'events']
+FIELD_WEIGHTS = {
+    'summary': 3.0, 'qualifying': 2.0, 'race': 2.0, 'post_race': 2.0,
+    'biography': 2.0, 'history': 2.0, 'background': 1.0, 'other': 1.0,
+    'layout': 1.0, 'events': 1.0,
+}
+FIELD_SEP = 'zzfieldsepzz'
 ENTITY_FIELDS = ('drivers', 'teams', 'names', 'locality', 'country', 'nationality', 'grands_prix')
 GENERIC_NOUNS = (
     'racing race races motor motorsport motorsports formula car cars '
@@ -66,10 +72,25 @@ def analyze(text: str) -> list:
     return tokens
 
 
-def document_tokens(doc_id: str) -> list:
+def document_tokens(doc_id: str) -> dict:
+    """{field: [(stem, surface), ...]} for every non-empty text field of doc_id, cached."""
     if doc_id not in _analyzed:
         doc = post('select', {'q': f'id:"{doc_id}"', 'fl': ','.join(TEXT_FIELDS), 'rows': 1})['response']['docs'][0]
-        _analyzed[doc_id] = analyze('\n'.join(doc.get(f, '') for f in TEXT_FIELDS if doc.get(f)))
+        present = [(f, doc[f]) for f in TEXT_FIELDS if doc.get(f)]
+        by_field = {}
+        if present:
+            tokens = analyze(f'\n {FIELD_SEP} \n'.join(text for _, text in present))
+            idx, bucket = 0, []
+            for stem, surface in tokens:
+                if stem == FIELD_SEP:
+                    by_field[present[idx][0]] = bucket
+                    idx += 1
+                    bucket = []
+                else:
+                    bucket.append((stem, surface))
+            if idx < len(present):
+                by_field[present[idx][0]] = bucket
+        _analyzed[doc_id] = by_field
     return _analyzed[doc_id]
 
 
@@ -131,21 +152,30 @@ def entity_stems() -> set:
     return _entity_stems
 
 
-def expansion_terms(query: str, feedback_ids: list, terms: int = 10, min_docs: int = 3,
+def expansion_terms(query: str, feedback: list, terms: int = 10, min_docs: int = 3,
                     weight: float = 0.5, doc_type: str | None = None, type_idf: bool = True,
-                    max_df: float = 0.35, exclude_entities: bool = True) -> list:
+                    max_df: float = 0.35, exclude_entities: bool = True,
+                    score_weighted: bool = True, field_weighted: bool = True) -> list:
     """[(surface form, boost)] of the best expansion terms for the query."""
     in_query = {stem for stem, _ in analyze(query)}
     blocked = entity_stems() if exclude_entities else set()
+    max_score = max((d.get('score', 1.0) for d in feedback if isinstance(d, dict)), default=1.0) or 1.0
     weights, docs_with, surfaces = Counter(), Counter(), {}
-    for doc_id in feedback_ids:
-        tokens = document_tokens(doc_id)
-        counts = Counter(stem for stem, _ in tokens)
-        for stem, surface in tokens:
-            surfaces.setdefault(stem, Counter())[surface] += 1
-        for stem, tf in counts.items():
-            weights[stem] += tf / len(tokens)
-            docs_with[stem] += 1
+    for item in feedback:
+        doc_id = item['id'] if isinstance(item, dict) else item
+        doc_w = (item.get('score', max_score) / max_score) if (score_weighted and isinstance(item, dict)) else 1.0
+        by_field = document_tokens(doc_id)
+        sec_tf, total_len = Counter(), 0.0
+        for field, tokens in by_field.items():
+            fw = FIELD_WEIGHTS.get(field, 1.0) if field_weighted else 1.0
+            total_len += fw * len(tokens)
+            for stem, surface in tokens:
+                surfaces.setdefault(stem, Counter())[surface] += 1
+                sec_tf[stem] += fw
+        if total_len > 0:
+            for stem, wtf in sec_tf.items():
+                weights[stem] += doc_w * (wtf / total_len)
+                docs_with[stem] += 1
     candidates = [s for s in weights
                   if docs_with[s] >= min_docs and s not in in_query and s not in blocked and STEM_RE.match(s)
                   and WORD.match(surfaces[s].most_common(1)[0][0])]
@@ -161,7 +191,7 @@ def expansion_terms(query: str, feedback_ids: list, terms: int = 10, min_docs: i
     return [(surfaces[stem].most_common(1)[0][0], round(weight * score / best, 2)) for score, stem in scored]
 
 
-def expand(query: str, feedback_ids: list, **options) -> tuple:
+def expand(query: str, feedback: list, **options) -> tuple:
     """The query with the expansion terms appended, and the terms."""
-    added = expansion_terms(query, feedback_ids, **options)
+    added = expansion_terms(query, feedback, **options)
     return query + ' ' + ' '.join(f'{term}^{boost}' for term, boost in added), added
