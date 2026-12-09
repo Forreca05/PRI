@@ -30,12 +30,16 @@ from collections import Counter
 SOLR = 'http://localhost:8983/solr/f1'
 TEXT_FIELDS = ['summary', 'background', 'qualifying', 'race', 'post_race', 'other',
                'biography', 'history', 'layout', 'events']
-WORD = re.compile(r'^[a-z][a-z]+$')
+WORD = re.compile(r'^[a-z]{3,}$')
+STEM_RE = re.compile(r'^[a-z]{2,}$')
 _analyzed = {}
+_df_cache = {}
+_n_cache = {}
 
 
-def post(path: str, params: dict) -> dict:
-    request = urllib.request.Request(f'{SOLR}/{path}', data=urllib.parse.urlencode(params).encode(),
+def post(path: str, params) -> dict:
+    data = urllib.parse.urlencode(params, doseq=True).encode()
+    request = urllib.request.Request(f'{SOLR}/{path}', data=data,
                                      headers={'Content-Type': 'application/x-www-form-urlencoded'})
     with urllib.request.urlopen(request) as response:
         return json.load(response)
@@ -62,20 +66,41 @@ def document_tokens(doc_id: str) -> list:
     return _analyzed[doc_id]
 
 
-def document_frequencies(stems: list) -> tuple:
-    """df of each stem in all_text, and the number of documents, with function queries."""
-    stems = [s for s in stems if "'" not in s]
-    df, n = {}, post('select', {'q': '*:*', 'rows': 0})['response']['numFound']
-    for start in range(0, len(stems), 200):
-        chunk = stems[start:start + 200]
-        fl = [f"t{i}:docfreq(all_text,'{s}')" for i, s in enumerate(chunk)]
-        doc = post('select', {'q': '*:*', 'rows': 1, 'fl': ','.join(fl)})['response']['docs'][0]
-        df.update({s: doc[f't{i}'] for i, s in enumerate(chunk)})
-    return df, n
+def document_frequencies(stems: list, doc_type: str | None = None) -> tuple:
+    """df of each stem in all_text (optionally scoped to doc_type), and the document count."""
+    cache = _df_cache.setdefault(doc_type, {})
+    clean = [s for s in stems if "'" not in s]
+    missing = [s for s in clean if s not in cache]
+    if doc_type is None:
+        if doc_type not in _n_cache:
+            _n_cache[doc_type] = post('select', {'q': '*:*', 'rows': 0})['response']['numFound']
+        for start in range(0, len(missing), 200):
+            chunk = missing[start:start + 200]
+            fl = [f"t{i}:docfreq(all_text,'{s}')" for i, s in enumerate(chunk)]
+            doc = post('select', {'q': '*:*', 'rows': 1, 'fl': ','.join(fl)})['response']['docs'][0]
+            cache.update({s: doc[f't{i}'] for i, s in enumerate(chunk)})
+    else:
+        if doc_type not in _n_cache and not missing:
+            _n_cache[doc_type] = post('select', {'q': f'type:{doc_type}', 'rows': 0})['response']['numFound']
+        for start in range(0, len(missing), 100):
+            chunk = missing[start:start + 100]
+            data = post('select', {
+                'q': f'type:{doc_type}',
+                'rows': 0,
+                'facet': 'true',
+                'wt': 'json',
+                'facet.query': [f'{{!term f=all_text}}{s}' for s in chunk],
+            })
+            _n_cache[doc_type] = data['response']['numFound']
+            facets = data['facet_counts']['facet_queries']
+            cache.update({s: facets[f'{{!term f=all_text}}{s}'] for s in chunk})
+    n = _n_cache[doc_type]
+    return {s: cache[s] for s in clean if s in cache}, n
 
 
 def expansion_terms(query: str, feedback_ids: list, terms: int = 10, min_docs: int = 3,
-                    weight: float = 0.5) -> list:
+                    weight: float = 0.5, doc_type: str | None = None, type_idf: bool = True,
+                    max_df: float = 0.35) -> list:
     """[(surface form, boost)] of the best expansion terms for the query."""
     in_query = {stem for stem, _ in analyze(query)}
     weights, docs_with, surfaces = Counter(), Counter(), {}
@@ -88,18 +113,18 @@ def expansion_terms(query: str, feedback_ids: list, terms: int = 10, min_docs: i
             weights[stem] += tf / len(tokens)
             docs_with[stem] += 1
     candidates = [s for s in weights
-                  if docs_with[s] >= min_docs and s not in in_query and WORD.match(s)]
-    df, n = document_frequencies(candidates)
-    scored = sorted(((weights[s] * math.log(n / df[s]), s) for s in candidates if df.get(s)), reverse=True)[:terms]
+                  if docs_with[s] >= min_docs and s not in in_query and STEM_RE.match(s)
+                  and WORD.match(surfaces[s].most_common(1)[0][0])]
+    scope = doc_type if type_idf else None
+    df, n = document_frequencies(candidates, scope)
+    scored = sorted(
+        ((weights[s] * math.log(n / df[s]), s) for s in candidates if 0 < df.get(s, 0) <= max_df * n),
+        reverse=True,
+    )[:terms]
     if not scored:
         return []
     best = scored[0][0]
-    result = []
-    for score, stem in scored:
-        surface = surfaces[stem].most_common(1)[0][0]
-        if WORD.match(surface):
-            result.append((surface, round(weight * score / best, 2)))
-    return result
+    return [(surfaces[stem].most_common(1)[0][0], round(weight * score / best, 2)) for score, stem in scored]
 
 
 def expand(query: str, feedback_ids: list, **options) -> tuple:
