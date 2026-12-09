@@ -1053,7 +1053,7 @@ results decide which of them enter the final system
     Pipeline & Author & Setups (component varied) \\
     \midrule
     Query reformulation with a thesaurus & E.~Kernivinen & synonyms (weight of the synonyms: 0.5, 1) \\
-    Pseudo-relevance feedback & J.~Ferreira (José) & prf (feedback documents: 10, 5; added terms: 10, 20) \\
+    Pseudo-relevance feedback & J.~Ferreira (José) & prf (feedback documents: 10, 5; added terms: 10, 20; entity and phrase isolation vs.\ raw) \\
     Dense retrieval, multi-vector documents & J.~Ferreira (João) & semantic (passages: summary, all; score: max, sum of 3, mean; query: natural language, keywords) \\
     Hybrid retrieval & J.~Ferreira (João) & hybrid (dense part: all passages, summary) \\
     Cross-encoder re-ranking & J.~Marques & rerank (depth: 50, 20; first stage: boosted, hybrid) \\
@@ -1088,31 +1088,128 @@ as much as the original words. \todo{results and conclusion}
 
 \subsection{Pseudo-Relevance Feedback (José Ferreira)}
 \label{sec:prf}
-\textbf{Question.} Does expanding the query with terms of the first results
-find relevant documents that the original query misses? \textbf{Motivation.}
-In N7, neither Niki Lauda nor Felipe Massa appears in the top 10 of any
-lexical setup, although both are relevant: their biographies describe the
-accident and the return with words that are not in our query.
-\textbf{Approach.} The top 10 documents of the boosted setup are assumed to
-be relevant. Their text is analyzed by Solr with the analyzer of the text
-fields, so the candidate terms are stems, as in the index. A candidate must
-appear in at least three of the ten documents, which discards the names of
-the drivers or races of a single document, and must not already be in the
-query. Each candidate $t$ is scored with
-$\sum_{d} \frac{\mathit{tf}(t,d)}{|d|} \cdot \log\frac{N}{\mathit{df}(t)}$
-over the feedback documents $d$, which favours terms that are frequent in them
-but rare in the collection, and the ten best are added to the query, in their
-most frequent surface form, with a boost that goes from 0.5 for the best term
-down in proportion to its score, so that the original terms keep more weight.
-The expanded query is run with the parameters of the boosted setup.
-This is a simplified form of relevance models such as RM3, which also add
-the best terms of the feedback documents to the original query with a lower
-weight; the difference is that every feedback document counts the same,
-instead of in proportion to its score in the first search.
-\textbf{Variants.} Five instead of ten feedback documents (with a minimum of
-two documents per term), and twenty instead of ten added terms.
-\todo{examples of added terms (results/expansions/prf.json), results and
-conclusion}
+\textbf{Question.} Can terms extracted automatically from first-pass results
+recover relevant documents that the original keyword queries miss without
+introducing query drift? \textbf{Motivation.} In needs such as N7, biographies
+describe injuries and comebacks with varied phrasing (neither Niki Lauda nor
+Felipe Massa appears in the top 10 of any lexical setup), while in N2 and N10
+informative domain cues such as \textit{intermediate} tyres or \textit{carbon}
+components co-occur with relevant events even when absent from the hand-written
+query.
+
+\textbf{Approach.} Following classical Rocchio feedback and relevance language
+models (RM3)~\cite{rocchio1971,lavrenko2001}, the top $K = 10$ documents
+retrieved by the boosted setup serve as pseudo-relevant feedback. Over an
+entity-dense historical archive, however, an unfiltered TF-IDF formulation
+(\texttt{prf\_raw}) fails in three ways:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \emph{Proper-noun era drift.} Prolific drivers and teams appear in at
+  least three of the top 10 documents and dominate the candidate list
+  (e.g., \textit{mercedes}, \textit{schumacher}, and \textit{hamilton} in
+  N1--N3, or all ten added terms in N4), biasing the second pass toward modern
+  races regardless of relevance.
+  \item \emph{Cross-type IDF skew.} Measuring document frequency globally over
+  all 2058 documents assigns high IDF to boilerplate nouns such as
+  \textit{circuit}, \textit{course}, and \textit{hosted}, which are rare
+  across the collection yet appear in almost every document of type
+  \texttt{circuit} (N12--N13).
+  \item \emph{Phrase dilution and spurious bigrams.} Unnormalized term weights
+  allow ten added words to overpower strict proximity queries (N4), and
+  appending them directly to the query causes eDisMax's \texttt{pf2} parameter
+  to boost accidental adjacent word pairs across the expansion list.
+\end{enumerate}
+
+To prevent all three failures under a single automatic configuration across all
+13 needs, each candidate term is processed in four stages:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \emph{BM25 and section weighting.} Text sections of the feedback
+  documents are tokenized through Solr's \texttt{f1\_text} analyzer, keeping
+  stems whose surface words have at least three letters and do not appear in
+  $q_0$, and requiring presence in at least three feedback documents (two when
+  $K = 5$). Term frequencies in document $d$ are weighted by the document's
+  normalized first-pass BM25 score $s_d / \max_j s_j$ and by the section
+  multipliers of Table~\ref{tab:weights} ($\times 3$ in \texttt{summary},
+  $\times 2$ in \texttt{race}, \texttt{qualifying}, \texttt{post\_race},
+  \texttt{biography}, and \texttt{history}, and $\times 1$ elsewhere).
+  \item \emph{Type-conditioned IDF.} Document frequency $\mathit{df}_\tau(t)$
+  is computed strictly within the target filter \texttt{type:}$\tau$, scoring
+  each term by $\log(N_\tau / \mathit{df}_\tau(t))$ and discarding terms that
+  occur in more than 35\% of documents of that type ($\mathit{df}_\tau(t)/N_\tau
+  > 0.35$).
+  \item \emph{Structured entity exclusion.} Stems matching structured entity
+  names indexed in Solr (\texttt{drivers}, \texttt{teams}, \texttt{names},
+  \texttt{locality}, \texttt{country}, \texttt{nationality},
+  \texttt{grands\_prix}, document titles, and calendar months), excluding
+  generic motorsport nouns such as \textit{race} and \textit{speedway}, are
+  removed before ranking candidates.
+  \item \emph{RM3 normalization and phrase isolation.} The top $M = 10$
+  candidates (rendered in their most frequent surface form) receive
+  sum-normalized boosts $\beta_i = \lambda \cdot \mathrm{score}(t_i) /
+  \sum_{j=1}^{M} \mathrm{score}(t_j)$ with total expansion mass
+  $\lambda = 0.5$. Pass~2 executes a two-clause eDisMax query so that
+  \texttt{pf2} and \texttt{ps2} apply solely to $q_0$ while the expansion
+  clause sets \texttt{pf2=''} (using \texttt{qf} only).
+\end{enumerate}
+
+\textbf{Variants.} Beside the default setup (\texttt{prf}, $K = 10, M = 10$),
+we evaluate \texttt{prf\_docs5} ($K = 5$, minimum 2 feedback documents),
+\texttt{prf\_terms20} ($M = 20$), and the unfiltered baseline \texttt{prf\_raw}
+(global IDF, no \texttt{max\_df} cap, no entity removal, uniform document and
+section weights, max-normalized boosts capped at 0.5, and shared \texttt{pf2}).
+
+\begin{table}[ht]
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lccccc}
+    \toprule
+    Setup & MAP & P@10 & nDCG@10 & Better/worse & $p$ \\
+    \midrule
+    Boosted & 0.508 & 0.662 & 0.727 & -- & -- \\
+    PRF (10 docs, 10 terms) & 0.522 & 0.662 & 0.740 & 5/0 & 0.061 \\
+    PRF (20 terms) & 0.513 & 0.662 & 0.729 & 3/2 & 0.312 \\
+    PRF (5 docs) & 0.501 & 0.654 & 0.716 & 3/5 & 0.347 \\
+    PRF (unfiltered) & 0.462 & 0.615 & 0.676 & 5/6 & 0.446 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Pseudo-relevance feedback variants against the boosted setup on the
+  human-judged PRF pool (13 needs).}
+  \label{tab:prf}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.92\linewidth]{imgs/pr_s03_prf.png}
+  \caption{Interpolated precision-recall curves for the PRF variants and the
+  boosted setup.}
+  \Description{Line chart of interpolated precision against recall for Boosted,
+  PRF (10 docs, 10 terms), PRF (5 docs), PRF (20 terms), and PRF (unfiltered).
+  PRF (10 docs, 10 terms) tracks slightly above Boosted between recall 0.0 and
+  0.5, while PRF (unfiltered) drops sharply between recall 0.2 and 0.7.}
+  \label{fig:prf}
+\end{figure}
+
+\textbf{Results.} Table~\ref{tab:prf} and Figure~\ref{fig:prf} compare all
+variants on the complete human-judged top-10 pool. The unfiltered baseline
+\texttt{prf\_raw} degrades MAP from 0.508 to 0.462 and P@10 from 0.662 to
+0.615: in N2 (\texttt{hamilton}, \texttt{mercedes}, \texttt{schumacher}) AP
+falls from 0.604 to 0.250 as routine wet races won by favourites replace
+upsets, and in N4 (\texttt{hunt}, \texttt{schumacher}, \texttt{coulthard},
+\texttt{berger}) phrase dilution drops AP from 0.694 to 0.169. Enabling entity
+filtering, type-scoped IDF, RM3 normalization, and \texttt{pf2} isolation
+recovers topical vocabulary across needs---such as \textit{intermediate},
+\textit{weather}, and \textit{helicopter} in N2 (AP $+0.111$, from 0.604 to
+0.715), \textit{oil}, \textit{trouble}, and \textit{spare} in N4 (0.719), and
+\textit{carbon}, \textit{turbo}, and \textit{composite} in N10 (0.486). Overall,
+\texttt{prf} raises MAP to 0.522 and nDCG@10 to 0.740, improving AP on 5 needs
+and degrading 0 against the boosted setup ($p = 0.061$, above the 0.05
+threshold due to eight ties). Narrowing feedback to five documents
+(\texttt{prf\_docs5}) lowers MAP to 0.501 because two-document coincidences
+reduce precision in N2 and N3, whereas expanding to 20 terms
+(\texttt{prf\_terms20}) lifts N4 further (0.748) but dilutes rankings on N8
+and N11 (MAP 0.513). In N7, \texttt{prf} finds relevant terms (\textit{legs},
+\textit{trials}, \textit{escaped}, \textit{medical}), yet keeping
+$\lambda = 0.5$ to guard against drift leaves biographies that share few query
+words unchanged (AP 0.415).
 
 \subsection{Cross-Encoder Re-ranking (João Marques)}
 \label{sec:rerank}

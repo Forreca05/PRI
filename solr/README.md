@@ -45,7 +45,7 @@ O guia [docs/exploracoes.md](../docs/exploracoes.md) explica cada uma caixa a ca
 | 1 | BM25 baseline (referência) | — | parâmetros do Solr | `boosted`, `simple`, `schemaless` |
 | 1 | BM25 baseline: ablação do boosted | — | parâmetros do Solr | `boosted_no_filter`, `boosted_no_weights`, `boosted_no_proximity` |
 | 2 | Query reformulation (thesaurus) | Emilie Kernivinen | `synonyms.py`, `synonyms.txt` | `synonyms` (peso 0.5), `synonyms_full` (peso 1) |
-| 3 | Pseudo-relevance feedback | José Ferreira | `prf.py` | `prf` (10 docs, 10 termos), `prf_docs5`, `prf_terms20` |
+| 3 | Pseudo-relevance feedback | José Ferreira | `prf.py` | `prf` (10 docs, 10 termos), `prf_docs5`, `prf_terms20`, `prf_raw` (ablação sem filtros) |
 | 7 + 8 | Dense retrieval + multi-vector documents | João Ferreira | `semantic.py`, `pipeline/embed.py` | `semantic` (max), `semantic_summary`, `semantic_mean`, `semantic_sum` (3 melhores), `semantic_keywords` (query `q` em vez de `q_nl`) |
 | 11 | Hybrid retrieval (RRF) | João Ferreira | `semantic.py` (`rrf`) | `hybrid`, `hybrid_summary` |
 | 13 | Cross-encoder re-ranking | João Marques | `rerank.py` | `rerank` (top 50 do boosted), `rerank_d20`, `rerank_hybrid` (slides 11 → 13 encadeados) |
