@@ -284,7 +284,7 @@ footer {
   .results.compare { grid-template-columns: 1fr; }
 }
 
-/* Which slide of "Information Retrieval Pipelines" the selected system is, and what it does */
+/* The pipeline of the selected system and what it does */
 .pipeline-note {
   margin-top: 16px;
   padding: 13px 16px;
@@ -294,14 +294,6 @@ footer {
   background: #121927;
 }
 .pipeline-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
-.pipeline-note .slide {
-  padding: 3px 7px;
-  border-radius: 3px;
-  color: #171d28;
-  background: var(--lime);
-  font: 600 10px "DM Mono", monospace;
-  letter-spacing: .1em;
-}
 .pipeline-note .pipeline-name { font: 600 15px "Space Grotesk", sans-serif; }
 .pipeline-note .author { margin-left: auto; color: #8290a4; font: 10px "DM Mono", monospace; letter-spacing: .08em; }
 .pipeline-note p { margin: 8px 0 0; color: #a9b5c6; font-size: 13px; line-height: 1.55; }

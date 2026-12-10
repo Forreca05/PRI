@@ -57,7 +57,16 @@ cd pipeline && make embed && cd ..   # passagens de ≤180 palavras + vetores ->
 .venv/bin/python solr/search.py                 # todos os sistemas (~15 min em CPU: o reranking é lento)
 .venv/bin/python solr/search.py prf prf_docs5   # só alguns
 .venv/bin/python solr/evaluate.py
+.venv/bin/python solr/condensed.py              # rankings até ao top 50 -> results/deep/ (~15 min; não mexe nos qrels)
+.venv/bin/python solr/evaluate.py --qrels human --condensed   # resultados do relatório -> results/condensed/
 ```
+
+**Listas condensadas (os números do relatório).** Os nossos julgamentos cobrem sobretudo o que os
+sistemas lexicais devolviam, e um documento por julgar conta como não relevante, por isso o `evaluate.py`
+normal castiga os sistemas novos (o semântico tem só 27 dos 130 documentos do top 10 julgados).
+Com `--condensed` tiram-se de cada ranking (top 50) os documentos que ninguém julgou e avaliam-se os
+primeiros 10 que sobram (Sakai, 2007). Todos os sistemas ficam comparados só em documentos julgados
+por nós. Resultado: o `rerank` é o melhor (MAP 0,65 contra 0,54 do `boosted`, p = 0,048).
 
 - As queries semânticas (e o cross-encoder) usam o campo `q_nl` de cada need (linguagem natural), não o `q`.
 - O cross-encoder (`cross-encoder/ms-marco-MiniLM-L6-v2`) é descarregado na primeira utilização (~90 MB).

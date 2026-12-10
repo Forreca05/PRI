@@ -9,6 +9,10 @@ Judgements (option --qrels):
     human              - only the human judgements (a document nobody judged counts as not relevant)
     llm                - only the LLM judgements
 
+Condensed lists (option --condensed, Sakai 2007): the rankings of results/deep/ (top 50, written by
+condensed.py) lose their unjudged documents before the first 10 are evaluated, so a setup is not
+penalized for the documents nobody judged. Every output then goes to results/condensed/.
+
 Figures are named after the families of queries.json, whose keys carry the number of the slide of
 the course slides "Information Retrieval Pipelines" (e.g. pr_s13_cross_encoder.png for slide 13).
 
@@ -123,14 +127,19 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Evaluates every system of results/ against qrels/.')
     parser.add_argument('--qrels', choices=['combined', 'human', 'llm'], default='combined',
                         help='which judgements to use (default: human, and the LLM where nobody judged)')
+    parser.add_argument('--condensed', action='store_true',
+                        help='evaluate the deep rankings without their unjudged documents (results/condensed/)')
     args = parser.parse_args()
+    source = os.path.join(HERE, 'results', 'deep' if args.condensed else '')
+    out = os.path.join(HERE, 'results', 'condensed' if args.condensed else '')
+    os.makedirs(out, exist_ok=True)
     with open(os.path.join(HERE, 'queries.json'), encoding='utf-8') as file:
         config = json.load(file)
     for family in config['families'].values():
         LABELS.update(family['systems'])
     needs = [need['id'] for need in config['needs']]
     systems = [s for s in config['systems']
-               if os.path.exists(os.path.join(HERE, 'results', f'{s}.json'))]
+               if os.path.exists(os.path.join(source, f'{s}.json'))]
     for s in systems:
         LABELS.setdefault(s, s.replace('_', ' ').capitalize())
     qrels, from_llm = read_qrels(args.qrels)
@@ -147,10 +156,17 @@ if __name__ == '__main__':
         print('Warning: unjudged documents count as not relevant:',
               ', '.join(f'{n} ({len(d)})' for n, d in unjudged.items() if d))
 
+    def load_results(system):
+        with open(os.path.join(source, f'{system}.json'), encoding='utf-8') as file:
+            results = json.load(file)
+        if args.condensed:
+            results = {need: [d for d in ranking if qrels.get(need, {}).get(d) in ('0', '1')]
+                       for need, ranking in results.items()}
+        return results
+
     rows, curves, per_need_ap = [], {}, {}
     for system in systems:
-        with open(os.path.join(HERE, 'results', f'{system}.json'), encoding='utf-8') as file:
-            results = json.load(file)
+        results = load_results(system)
         aps, ndcgs, curves[system] = [], [], []
         for need in needs:
             relevant = {d for d, r in qrels.get(need, {}).items() if r == '1'}
@@ -168,15 +184,14 @@ if __name__ == '__main__':
 
     judgements = []
     for system in systems:
-        with open(os.path.join(HERE, 'results', f'{system}.json'), encoding='utf-8') as file:
-            results = json.load(file)
+        results = load_results(system)
         for need in needs:
             marks = ''.join({'1': 'R', '0': 'N'}.get(qrels.get(need, {}).get(d), '?') for d in results[need][:TOP])
             llm_ids = from_llm.get(need, set())
             judgements.append({'system': system, 'need': need,
                                'top10': ''.join(m.lower() if d in llm_ids else m
                                                 for m, d in zip(marks, results[need][:TOP]))})
-    with open(os.path.join(HERE, 'results', 'judgements.csv'), 'w', newline='', encoding='utf-8') as file:
+    with open(os.path.join(out, 'judgements.csv'), 'w', newline='', encoding='utf-8') as file:
         writer = csv.DictWriter(file, fieldnames=['system', 'need', 'top10'])
         writer.writeheader()
         writer.writerows(judgements)
@@ -185,7 +200,7 @@ if __name__ == '__main__':
         print('Unjudged documents in the top 10 of each system (out of '
               f'{TOP * len(needs)}): ' + ', '.join(f'{s} {m}' for s, m in missing.items() if m))
 
-    with open(os.path.join(HERE, 'results', 'metrics.csv'), 'w', newline='', encoding='utf-8') as file:
+    with open(os.path.join(out, 'metrics.csv'), 'w', newline='', encoding='utf-8') as file:
         writer = csv.DictWriter(file, fieldnames=['system', 'need', 'P@10', 'AP', 'nDCG@10'])
         writer.writeheader()
         writer.writerows(rows)
@@ -201,7 +216,7 @@ if __name__ == '__main__':
                           'needs better': sum(x > y for x, y in zip(a, b)),
                           'needs worse': sum(x < y for x, y in zip(a, b)),
                           'p-value': randomization_test(a, b)})
-        with open(os.path.join(HERE, 'results', 'significance.csv'), 'w', newline='', encoding='utf-8') as file:
+        with open(os.path.join(out, 'significance.csv'), 'w', newline='', encoding='utf-8') as file:
             writer = csv.DictWriter(file, fieldnames=list(tests[0]) if tests else ['system'])
             writer.writeheader()
             writer.writerows(tests)
@@ -247,7 +262,7 @@ if __name__ == '__main__':
         ax.set_ylabel('Interpolated precision')
         ax.legend(frameon=False, fontsize=7.5)
         fig.tight_layout()
-        fig.savefig(os.path.join(HERE, 'results', path), dpi=200)
+        fig.savefig(os.path.join(out, path), dpi=200)
         plt.close(fig)
 
     overview = available(OVERVIEW)
@@ -272,7 +287,7 @@ if __name__ == '__main__':
     axes[0].set_ylabel('Interpolated precision')
     axes[0].legend(frameon=False, loc='lower left', fontsize=7)
     fig.tight_layout()
-    fig.savefig(os.path.join(HERE, 'results', 'precision_recall_by_type.png'), dpi=200)
+    fig.savefig(os.path.join(out, 'precision_recall_by_type.png'), dpi=200)
     plt.close(fig)
 
     def ap_of(system, need):
@@ -292,7 +307,7 @@ if __name__ == '__main__':
     ax.set_axisbelow(True)
     ax.legend(frameon=False, ncol=4, loc='upper left', fontsize=7)
     fig.tight_layout()
-    fig.savefig(os.path.join(HERE, 'results', 'ap_per_need.png'), dpi=200)
+    fig.savefig(os.path.join(out, 'ap_per_need.png'), dpi=200)
     plt.close(fig)
 
     # AP of every system on every need (sequential scale, values written in each cell)
@@ -313,7 +328,7 @@ if __name__ == '__main__':
     for spine in ax.spines.values():
         spine.set_visible(False)
     fig.tight_layout()
-    fig.savefig(os.path.join(HERE, 'results', 'ap_heatmap.png'), dpi=200)
+    fig.savefig(os.path.join(out, 'ap_heatmap.png'), dpi=200)
     plt.close(fig)
-    print('-> results/metrics.csv, significance.csv, judgements.csv, precision_recall.png, '
+    print(f'-> {os.path.relpath(out, HERE)}/: metrics.csv, significance.csv, judgements.csv, precision_recall.png, '
           'precision_recall_by_type.png, ap_per_need.png, ap_heatmap.png, pr_<family>.png')

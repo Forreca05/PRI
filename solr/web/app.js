@@ -24,7 +24,7 @@ const TYPE_LABELS = { race: "Races", driver: "Drivers", team: "Teams", circuit: 
 // Systems ranked by a neural model: they read natural language, and their pages come from a top 50
 const NEURAL = ["semantic", "hybrid", "rerank"];
 const DEFAULT_SYSTEM = "boosted";
-// name -> {label, mode, family}; filled from /api/systems (families of queries.json, one per slide)
+// name -> {label, mode, family}; filled from /api/systems (families of queries.json, one per pipeline)
 const SYSTEMS = { boosted: { label: "Boosted", mode: "lexical", family: null } };
 let FAMILIES = [];
 let currentPage = 1;
@@ -113,7 +113,7 @@ function renderResult(doc, { marks, rank, shared }) {
     card.append(row);
   }
   if (doc.passage) {
-    // Neural systems: the passage that gave the document its score (multi-vector documents, slide 8)
+    // Neural systems: the passage that gave the document its score (multi-vector documents)
     addText(card, "span", `BEST PASSAGE · ${doc.section.replace("_", " ")}`, "passage-label");
     addText(card, "p", doc.passage.length > 420 ? doc.passage.slice(0, 420) + "…" : doc.passage, "snippet");
   } else if (doc.snippet) addHighlighted(card, doc.snippet, marks);
@@ -169,8 +169,7 @@ async function fetchResults(state, system, page) {
   return data;
 }
 
-// The explanation of the selected system: which slide of "Information Retrieval Pipelines" it is,
-// who explored it, and what it does.
+// The explanation of the selected system: its pipeline, who explored it, and what it does.
 function renderPipelineNote() {
   pipelineNote.replaceChildren();
   const family = familyOf(systemSelect.value);
@@ -178,7 +177,6 @@ function renderPipelineNote() {
   if (!family) return;
   const top = document.createElement("div");
   top.className = "pipeline-top";
-  addText(top, "span", `SLIDE ${family.slide}`, "slide");
   addText(top, "span", family.pipeline, "pipeline-name");
   if (family.author) addText(top, "span", `Explored by ${family.author}`, "author");
   pipelineNote.append(top);
@@ -227,7 +225,7 @@ function renderCorrection(corrected, original) {
   correction.append(".");
 }
 
-// Query reformulation (slide 2) and pseudo-relevance feedback (slide 3): the words added to the query
+// Query reformulation and pseudo-relevance feedback: the words added to the query
 function renderExpansion(data) {
   expansionElement.replaceChildren();
   expansionElement.hidden = !data.expansion;
@@ -354,7 +352,7 @@ async function loadSystems() {
     systemSelect.replaceChildren();
     FAMILIES.forEach(family => {
       const group = document.createElement("optgroup");
-      group.label = `Slide ${family.slide} · ${family.pipeline}`;
+      group.label = family.pipeline;
       family.systems.forEach(system => {
         SYSTEMS[system.name] = { label: system.label, mode: system.mode, family: family.key };
         const option = addText(group, "option", system.label);
