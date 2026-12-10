@@ -17,11 +17,11 @@ O número do slide aparece em quatro sítios, sempre o mesmo:
 | Slide | Pipeline | Quem | Sistemas | O que muda em relação ao Boosted |
 |---|---|---|---|---|
 | 1 | BM25 baseline | (referência) | `boosted`, `simple`, `schemaless` | — é a referência |
-| 2 | Query reformulation | Emilie | `synonyms`, `synonyms_full` | a query é reescrita com sinónimos **antes** do BM25 |
+| 2 | Query reformulation | Emilie | `synonyms` (sistema final), `synonyms_full`, `synonyms_raw` | a query é reescrita com sinónimos **antes** do BM25 |
 | 3 | Pseudo-relevance feedback | José | `prf`, `prf_docs5`, `prf_terms20`, `prf_raw` | duas pesquisas BM25; a segunda usa termos RM3 dos 10 primeiros resultados (com filtragem de entidades/tipo e isolamento do `pf2`) |
 | 7 + 8 | Dense retrieval + multi-vector documents | João Ferreira | `semantic*` | **não usa BM25**: compara vetores (significado) em vez de palavras |
 | 11 | Hybrid retrieval | João Ferreira | `hybrid`, `hybrid_summary` | junta a lista do BM25 e a lista densa (RRF) |
-| 13 | Cross-encoder re-ranking | João Marques | `rerank`, `rerank_d20`, `rerank_hybrid` | reordena o top 50 com um modelo que lê query e passagem juntas |
+| 13 | Cross-encoder re-ranking | João Marques | `rerank_fused`, `rerank`, `rerank_fused05`, `rerank_d20`, `rerank_hybrid`, `rerank_synonyms`, `rerank_l12` | reordena o top 50 com um modelo que lê query e passagem juntas, e junta o score dele com o do BM25 |
 | 18 | LLM relevance judgements | grupo | — (avaliação) | julga com um LLM os documentos que ninguém julgou e mede o acordo connosco |
 
 Os slides 2 e 3 são **expansão de query** (mexem na query, o motor continua a ser o BM25).
@@ -56,12 +56,14 @@ Query → Rewrite (expand · correct · rephrase) → Text processing → BM25 �
 | Caixa do slide | No nosso projeto |
 |---|---|
 | Thesaurus (synonyms) | `solr/synonyms.txt`: 37 grupos de expressões equivalentes do domínio (`crash, shunt, accident…`) |
-| Rewrite (expand) | `synonyms.expand()` em `solr/synonyms.py`: cada palavra ou frase da query que está num grupo traz os outros membros do grupo, com peso 0.5 |
+| Rewrite (expand) | `synonyms.expand()` em `solr/synonyms.py`: cada palavra ou frase da query que está num grupo traz os outros membros do grupo. Os sinónimos que o stemmer reduz a uma palavra que já está na query são ignorados (`injuries` = `injury`), e os n sinónimos de uma expressão repartem o peso 0.5 (cada um fica com 0.5/√n) |
 | BM25 | os parâmetros do `boosted` |
 | Rewrite (correct) | a correção ortográfica da webapp (`correct()` em `webapp.py`) também é esta caixa, mas não faz parte da avaliação |
 
 Variantes: peso 0.5 (`synonyms`) contra peso 1 (`synonyms_full`), ou seja, os sinónimos valem
-menos ou tanto quanto as palavras escolhidas por nós.
+menos ou tanto quanto as palavras escolhidas por nós, e a primeira versão, sem retirar os sinónimos
+repetidos pelo stemming nem repartir o peso (`synonyms_raw`): aí os 6 sinónimos de *rain* valiam
+3 vezes a própria palavra e o AP do N2 caía de 0,20 para 0,04.
 
 **Para dizer:** "Reescrevemos a query com um thesaurus de Fórmula 1 antes de a dar ao BM25, para
 apanhar documentos que dizem *shunt* em vez de *crash*."
@@ -128,7 +130,7 @@ Query → Encoder → kNN ─┘
 **Para dizer:** "O BM25 é bom com nomes exatos (Le Mans), a pesquisa densa é boa com paráfrases.
 O RRF junta as duas listas sem ter de comparar scores de escalas diferentes."
 
-## Slide 13 — Cross-encoder re-ranking (João Marques)
+## Slide 13 — Cross-encoder re-ranking
 
 ```
 Query → BM25 → Top-100 → Cross-encoder (scores each (query, doc) pair) → Ranked list
@@ -136,11 +138,14 @@ Query → BM25 → Top-100 → Cross-encoder (scores each (query, doc) pair) →
 
 | Caixa do slide | No nosso projeto |
 |---|---|
-| BM25 → Top-100 | top 50 do `boosted` (`rerank`) ou top 20 (`rerank_d20`) |
+| BM25 → Top-100 | top 50 do `boosted` (ou top 20 em `rerank_d20`) |
 | Cross-encoder | `cross-encoder/ms-marco-MiniLM-L6-v2` em `solr/rerank.py`: lê a query `q_nl` e cada passagem **juntas** e dá um score; o documento fica com o da melhor passagem |
+| Ranked list | `fuse()` em `solr/rerank.py`: 0.7 × score do cross-encoder + 0.3 × score do BM25 (ambos normalizados min-max nos 50 candidatos), para o modelo não deitar fora um documento em que o BM25 confiava por causa de uma passagem mal lida |
 
-Variantes: profundidade 50 contra 20, e reordenar o top 50 do `hybrid` em vez do `boosted`
-(`rerank_hybrid`): é o exemplo de combinação que o slide 2 dá, "hybrid retrieval followed by re-ranking".
+Variantes: sem fusão (`rerank`, só o cross-encoder), fusão a meias (`rerank_fused05`), profundidade
+20 (`rerank_d20`), o top 50 do `hybrid` (`rerank_hybrid`, o exemplo do slide 2, "hybrid retrieval
+followed by re-ranking") ou dos sinónimos (`rerank_synonyms`) em vez do `boosted`, e um cross-encoder
+com o dobro das camadas (`rerank_l12`).
 
 **Para dizer:** "O bi-encoder do slide 7 compara dois vetores feitos em separado. O cross-encoder lê
 a query e o texto ao mesmo tempo, por isso percebe relações ('chuva' **e** 'resultado surpreendente'),
@@ -156,26 +161,27 @@ Test queries → Systems → Pool (top-10 of each run) → LLM judge → Judgmen
 | Caixa do slide | No nosso projeto |
 |---|---|
 | Test queries | as 13 needs de `solr/queries.json` |
-| Systems / runs | os 21 sistemas, `solr/search.py` → `solr/results/<sistema>.json` |
+| Systems / runs | os 27 setups, `solr/search.py` → `solr/results/<sistema>.json` |
 | Pool (top-10 of each run) | `solr/qrels/N*.csv` (cada documento que algum sistema pôs no top 10) |
-| LLM judge | `solr/llm_judge.py`: Claude recebe a need, os critérios `relevant`/`not_relevant` e o documento **inteiro** |
-| Judgments (qrels) | `solr/qrels/llm.csv` (à parte dos nossos; nunca os substitui) |
-| Human judges (a sample) | os documentos que já julgámos à mão (e `llm_judge.py sample 4` para mais alguns dos sistemas novos) |
+| LLM judge | Claude (Opus 5.5): recebe a need e os critérios `relevant`/`not_relevant`; na calibração lê um excerto, nos rótulos finais lê todas as frases do documento sobre o tema da need |
+| Judgments (qrels) | os 483 documentos que ninguém tinha julgado, rotulados nos `solr/qrels/N*.csv` (nunca por cima de um julgamento nosso), com a justificação em `solr/qrels/review_pending.csv` para revermos |
+| Human judges (a sample) | 52 documentos que já tínhamos julgado (4 por need), julgados às cegas pelo LLM |
 | Agreement (Cohen's κ) | `llm_judge.agreement()` → `solr/results/llm_agreement.json` e `llm_disagreements.csv` |
-| Evaluation | `solr/evaluate.py`: o nosso julgamento quando existe, senão o do LLM |
+| Evaluation | `solr/evaluate.py` sobre o pool completo (763 documentos, 285 relevantes) |
 
 O aviso do slide, "do not judge with the LLM used in the system", está cumprido: nenhum sistema
 de pesquisa usa um LLM.
 
-**Para dizer:** "Com 21 sistemas, o pool passou de ~260 para ~750 documentos. Julgámos com um LLM os
-que faltavam, com os mesmos critérios que nós, e medimos o acordo com os nossos julgamentos (κ = …)
-antes de confiar nele."
+**Para dizer:** "Com 27 setups, o pool passou de 259 para 763 documentos. Antes de confiar no LLM,
+medimos o acordo com os nossos julgamentos em 52 documentos: 75%, κ = 0,51. A maior parte dos desacordos
+vinha de uma regra que seguíamos sem a ter escrito (documento de outro tipo nunca é relevante); depois de
+a escrever, o LLM rotulou os 483 documentos que faltavam e nós revimos os rótulos."
 
 ---
 
 ## Onde ver cada exploração
 
 - **Webapp**: `.venv/bin/python solr/webapp.py` → http://localhost:8000 → menu RANKING (agrupado por
-  slide) → ligar **COMPARE VARIANTS** para ver todas as variantes da família lado a lado.
+  pipeline) → ligar **COMPARE VARIANTS** para ver todas as variantes da família lado a lado.
 - **Figuras**: `solr/results/pr_s<slide>_<pipeline>.png`, uma curva precision-recall por família, sempre com o Boosted.
 - **Números**: `solr/results/metrics.csv` (P@10, AP, nDCG@10) e `significance.csv` (teste contra o Boosted).

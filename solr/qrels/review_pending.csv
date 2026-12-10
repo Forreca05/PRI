@@ -1,0 +1,484 @@
+need,id,title,relevant,reason
+N1,race_2008_08,2008 French Grand Prix,0,
+N1,race_1969_06,1969 British Grand Prix,0,
+N1,race_2003_11,2003 British Grand Prix,0,
+N1,race_1966_04,1966 British Grand Prix,0,
+N1,race_1986_16,1986 Australian Grand Prix,1,"Williams called Piquet in for a precautionary tyre change, which left him 15 s behind Prost, who won"
+N1,race_1992_09,1992 British Grand Prix,0,
+N1,race_2026_09,2026 British Grand Prix,0,
+N1,race_2026_08,2026 Austrian Grand Prix,0,
+N1,race_1997_06,1997 Spanish Grand Prix,0,
+N1,race_2008_18,2008 Brazilian Grand Prix,0,
+N1,race_2000_06,2000 European Grand Prix,0,
+N1,race_2002_16,2002 United States Grand Prix,0,
+N1,race_2000_02,2000 Brazilian Grand Prix,0,
+N1,race_2005_09,2005 United States Grand Prix,0,
+N1,race_2006_07,2006 Monaco Grand Prix,0,
+N1,race_2000_09,2000 French Grand Prix,0,
+N1,race_2000_03,2000 San Marino Grand Prix,1,Ross Brawn's strategy let Schumacher run four laps longer than Häkkinen and take the lead at the second stops
+N1,race_2000_04,2000 British Grand Prix,0,
+N1,race_2021_01,2021 Bahrain Grand Prix,1,Hamilton pitted early for hard tyres while Red Bull kept Verstappen out for fresher tyres at the end; the fight for the win was decided by these strategies
+N1,race_2024_11,2024 Austrian Grand Prix,0,
+N1,race_2010_11,2010 German Grand Prix,0,
+N1,race_2000_12,2000 Hungarian Grand Prix,0,
+N1,race_2019_18,2019 Mexican Grand Prix,0,
+N1,race_2002_02,2002 Malaysian Grand Prix,0,
+N1,race_2020_14,2020 Turkish Grand Prix,0,
+N1,race_2021_16,2021 Turkish Grand Prix,0,
+N1,race_2000_08,2000 Canadian Grand Prix,0,
+N1,race_2014_14,2014 Singapore Grand Prix,0,
+N1,race_2007_02,2007 Malaysian Grand Prix,0,
+N1,race_1981_04,1981 San Marino Grand Prix,1,Villeneuve lost the lead with an ill-fated pit stop for slick tyres (wrong tyre choice); Piquet won
+N1,race_2001_09,2001 European Grand Prix,0,
+N1,race_2001_03,2001 Brazilian Grand Prix,0,
+N1,race_2003_01,2003 Australian Grand Prix,0,
+N1,race_1995_05,1995 Monaco Grand Prix,1,"Schumacher's one-stop against Hill's two-stop gave him the lead at Hill's first stop, and he won"
+N1,race_1995_14,1995 European Grand Prix,1,Alesi's choice of slick tyres and a one-stop strategy was described as the wrong choice; he lost the win to Schumacher at the end
+N1,race_2000_05,2000 Spanish Grand Prix,1,a refuelling error slowed Schumacher's second pit stop and Häkkinen took the lead and won
+N1,race_2001_13,2001 Hungarian Grand Prix,0,
+N1,race_2008_11,2008 Hungarian Grand Prix,0,
+N1,race_2021_08,2021 Styrian Grand Prix,0,
+N1,race_2003_13,2003 Hungarian Grand Prix,0,
+N1,race_2001_05,2001 Spanish Grand Prix,0,
+N1,race_2016_06,2016 Monaco Grand Prix,1,Ricciardo lost the lead and the win to Hamilton because of a late tyre call that made his pit stop slow
+N1,race_2012_04,2012 Bahrain Grand Prix,0,
+N2,race_2014_11,2014 Hungarian Grand Prix,0,
+N2,race_2000_08,2000 Canadian Grand Prix,0,
+N2,race_1956_03,1956 Indianapolis 500,0,
+N2,race_1961_02,1961 Dutch Grand Prix,0,
+N2,race_2005_09,2005 United States Grand Prix,0,
+N2,race_1991_16,1991 Australian Grand Prix,0,
+N2,race_1999_13,1999 Italian Grand Prix,0,
+N2,race_2000_06,2000 European Grand Prix,0,
+N2,race_2010_13,2010 Belgian Grand Prix,0,
+N2,race_2010_17,2010 Korean Grand Prix,0,
+N2,race_2010_16,2010 Japanese Grand Prix,0,
+N2,race_2012_02,2012 Malaysian Grand Prix,0,
+N2,race_2000_11,2000 German Grand Prix,1,heavy rain late in the race; Barrichello stayed on slicks and took his maiden win
+N2,race_2000_02,2000 Brazilian Grand Prix,0,
+N2,race_2011_07,2011 Canadian Grand Prix,1,"rain-suspended race, the longest in history; Button fell to last place and still won"
+N2,race_2008_14,2008 Italian Grand Prix,1,"rain early in the race; Vettel took a maiden win, the first for Toro Rosso"
+N2,race_2010_03,2010 Malaysian Grand Prix,0,
+N2,race_2003_15,2003 United States Grand Prix,0,
+N2,race_1989_16,1989 Australian Grand Prix,1,"wet race; Nakajima's drive to fourth with the fastest lap ""surprised many"""
+N2,driver_emerson_fittipaldi,Emerson Fittipaldi,0,
+N2,race_1991_04,1991 Monaco Grand Prix,0,
+N2,race_1988_11,1988 Belgian Grand Prix,0,
+N2,race_1955_03,1955 Indianapolis 500,0,
+N2,race_2006_02,2006 Malaysian Grand Prix,0,
+N2,race_2011_11,2011 Hungarian Grand Prix,0,
+N2,race_2014_15,2014 Japanese Grand Prix,0,
+N2,race_1977_15,1977 United States Grand Prix,0,
+N2,race_2026_05,2026 Canadian Grand Prix,0,
+N2,race_2009_02,2009 Malaysian Grand Prix,0,
+N2,race_2001_02,2001 Malaysian Grand Prix,0,
+N2,race_2003_16,2003 Japanese Grand Prix,0,
+N2,race_2008_18,2008 Brazilian Grand Prix,0,
+N2,race_2024_21,2024 São Paulo Grand Prix,1,"wet race won by Verstappen from 17th on the grid, with Alpine's first podium in over a year"
+N2,race_1988_08,1988 British Grand Prix,0,
+N2,race_1996_06,1996 Monaco Grand Prix,1,wet race won by Panis (Ligier) with a record low of three cars running at the end
+N2,race_2000_15,2000 United States Grand Prix,0,
+N2,race_2023_13,2023 Dutch Grand Prix,0,
+N2,race_1995_14,1995 European Grand Prix,0,
+N2,race_2023_06,2023 Monaco Grand Prix,0,
+N2,race_1950_03,1950 Indianapolis 500,0,
+N2,race_2008_09,2008 British Grand Prix,1,wet race; Hamilton's acclaimed drive and Barrichello's first podium since 2005 in an uncompetitive Honda
+N2,race_2013_02,2013 Malaysian Grand Prix,0,
+N2,race_2015_16,2015 United States Grand Prix,0,
+N2,race_1964_03,1964 Belgian Grand Prix,0,
+N2,race_2015_03,2015 Chinese Grand Prix,0,
+N2,race_1999_14,1999 European Grand Prix,1,"rain race; Herbert won the only victory of the Stewart team, Minardi's first points since 1995"
+N3,race_2002_06,2002 Austrian Grand Prix,0,
+N3,race_2008_01,2008 Australian Grand Prix,0,
+N3,race_2010_16,2010 Japanese Grand Prix,0,
+N3,race_2010_09,2010 European Grand Prix,1,"Hamilton passed the safety car and was penalised later, while several drivers gained places by pitting under it"
+N3,race_2011_07,2011 Canadian Grand Prix,1,repeated safety car periods closed the gaps in the race that Button won from last place
+N3,race_2004_01,2004 Australian Grand Prix,0,
+N3,race_1995_17,1995 Australian Grand Prix,0,
+N3,race_1952_02,1952 Indianapolis 500,0,
+N3,race_1956_03,1956 Indianapolis 500,0,
+N3,race_2010_06,2010 Monaco Grand Prix,1,Schumacher passed Alonso on the last lap as the safety car came in; controversy and a 20-second penalty
+N3,race_1995_05,1995 Monaco Grand Prix,0,
+N3,race_2022_03,2022 Australian Grand Prix,0,
+N3,race_1950_03,1950 Indianapolis 500,0,
+N3,race_2022_17,2022 Singapore Grand Prix,1,the winner Pérez was penalised for falling more than ten lengths behind the safety car
+N3,race_1994_03,1994 San Marino Grand Prix,1,the use of the safety car was criticised before and after the race (Senna and Berger had raised concerns)
+N3,race_2022_07,2022 Monaco Grand Prix,0,
+N3,race_2008_15,2008 Singapore Grand Prix,1,"Piquet crashed on purpose to bring out the safety car, which gave Alonso the win"
+N3,race_2008_14,2008 Italian Grand Prix,0,
+N3,race_2023_16,2023 Japanese Grand Prix,0,
+N3,race_2026_03,2026 Japanese Grand Prix,1,"the safety car let Antonelli keep the lead as he pitted, and he won"
+N3,race_2023_03,2023 Australian Grand Prix,1,"Russell lost the lead because he had just pitted when the safety car came out, and Hamilton inherited it"
+N3,race_2025_12,2025 British Grand Prix,0,
+N3,race_1966_01,1966 Monaco Grand Prix,0,
+N3,race_2022_19,2022 United States Grand Prix,0,
+N3,race_2014_10,2014 German Grand Prix,0,
+N3,race_2002_01,2002 Australian Grand Prix,0,
+N3,race_2019_11,2019 German Grand Prix,1,Hamilton crashed behind the safety car; Kvyat and Stroll switched tyres under it and finished an unexpected third and fourth
+N3,race_2014_15,2014 Japanese Grand Prix,1,the race restarted behind the safety car; Bianchi's accident led to the introduction of the virtual safety car
+N3,race_1989_15,1989 Japanese Grand Prix,0,
+N3,race_1999_06,1999 Canadian Grand Prix,0,
+N3,race_2016_10,2016 British Grand Prix,0,
+N3,race_2000_13,2000 Belgian Grand Prix,0,
+N3,race_2016_06,2016 Monaco Grand Prix,0,
+N3,race_2015_10,2015 Hungarian Grand Prix,1,the safety car period and the stops under it led to the Mercedes finishing sixth and eighth
+N3,race_2001_12,2001 German Grand Prix,0,
+N3,race_2008_10,2008 German Grand Prix,1,"Piquet pitted just before the safety car and finished second, while Hamilton had to overtake to win"
+N3,race_1991_16,1991 Australian Grand Prix,0,
+N3,race_2010_04,2010 Chinese Grand Prix,0,
+N4,race_1958_08,1958 German Grand Prix,0,
+N4,race_1973_11,1973 German Grand Prix,0,
+N4,race_2005_09,2005 United States Grand Prix,0,
+N4,race_1974_11,1974 German Grand Prix,1,"Fittipaldi was struck by his McLaren teammate Hulme on the first lap, putting both cars out"
+N4,race_2000_11,2000 German Grand Prix,0,
+N4,race_1987_12,1987 Portuguese Grand Prix,0,
+N4,race_1995_17,1995 Australian Grand Prix,0,
+N4,race_1979_08,1979 French Grand Prix,0,
+N4,race_1973_09,1973 British Grand Prix,0,
+N4,race_1960_05,1960 Belgian Grand Prix,0,
+N4,race_2025_22,2025 Las Vegas Grand Prix,0,
+N4,race_1995_05,1995 Monaco Grand Prix,0,
+N4,race_2007_15,2007 Japanese Grand Prix,0,
+N4,race_2020_04,2020 British Grand Prix,0,
+N4,race_2000_15,2000 United States Grand Prix,0,
+N4,race_2000_16,2000 Japanese Grand Prix,0,
+N4,race_2000_07,2000 Monaco Grand Prix,0,
+N4,race_2016_03,2016 Chinese Grand Prix,1,Vettel collided with his Ferrari teammate Räikkönen at the start
+N4,race_2025_19,2025 United States Grand Prix,0,
+N4,race_2016_06,2016 Monaco Grand Prix,0,
+N4,race_1995_16,1995 Japanese Grand Prix,0,
+N4,race_2019_17,2019 Japanese Grand Prix,0,
+N4,race_2021_22,2021 Abu Dhabi Grand Prix,0,
+N4,race_2010_04,2010 Chinese Grand Prix,0,
+N4,race_2002_09,2002 European Grand Prix,0,
+N4,race_2006_14,2006 Turkish Grand Prix,0,
+N4,race_2001_11,2001 British Grand Prix,0,
+N4,race_2004_14,2004 Belgian Grand Prix,0,
+N4,race_2013_02,2013 Malaysian Grand Prix,0,
+N4,race_2000_05,2000 Spanish Grand Prix,0,
+N4,race_2002_06,2002 Austrian Grand Prix,0,
+N4,race_2016_04,2016 Russian Grand Prix,0,
+N4,race_2014_12,2014 Belgian Grand Prix,1,Rosberg's front wing made contact with his Mercedes teammate Hamilton's rear tyre on lap two
+N4,race_2024_20,2024 Mexico City Grand Prix,0,
+N4,race_2019_15,2019 Singapore Grand Prix,0,
+N4,race_2008_05,2008 Turkish Grand Prix,0,
+N4,race_2002_02,2002 Malaysian Grand Prix,0,
+N4,race_2008_16,2008 Japanese Grand Prix,0,
+N4,race_2004_09,2004 United States Grand Prix,0,
+N4,race_2002_15,2002 Italian Grand Prix,0,
+N4,race_1992_03,1992 Brazilian Grand Prix,1,Boutsen collided with his Ligier teammate Comas
+N4,race_2016_05,2016 Spanish Grand Prix,1,both Mercedes drivers retired after colliding with each other on the first lap
+N4,race_2009_09,2009 German Grand Prix,0,
+N4,race_1995_03,1995 San Marino Grand Prix,0,
+N4,race_1964_10,1964 Mexican Grand Prix,0,
+N4,race_2010_01,2010 Bahrain Grand Prix,0,
+N4,race_1950_01,1950 British Grand Prix,0,
+N4,race_1953_05,1953 French Grand Prix,0,
+N4,race_1950_04,1950 Swiss Grand Prix,0,
+N4,race_2024_09,2024 Canadian Grand Prix,0,
+N4,race_2003_05,2003 Spanish Grand Prix,0,
+N4,race_1988_03,1988 Monaco Grand Prix,0,
+N4,race_1987_15,1987 Japanese Grand Prix,0,
+N4,race_1991_14,1991 Spanish Grand Prix,0,
+N4,race_1995_08,1995 British Grand Prix,0,
+N4,race_1991_16,1991 Australian Grand Prix,0,
+N4,race_2022_04,2022 Emilia Romagna Grand Prix,0,
+N4,race_1955_03,1955 Indianapolis 500,0,
+N4,race_2002_01,2002 Australian Grand Prix,0,
+N4,race_2006_07,2006 Monaco Grand Prix,1,Monteiro lost his front wing in a minor collision with his teammate Albers at the first corner
+N4,race_2000_08,2000 Canadian Grand Prix,0,
+N4,race_1992_15,1992 Japanese Grand Prix,0,
+N5,race_1995_17,1995 Australian Grand Prix,0,
+N5,race_1982_11,1982 French Grand Prix,0,
+N5,race_1973_09,1973 British Grand Prix,0,
+N5,race_1971_10,1971 Canadian Grand Prix,1,driver Wayne Kelly was killed when he crashed into an ambulance at the circuit during the weekend
+N5,race_1985_13,1985 Belgian Grand Prix,0,
+N5,race_2013_07,2013 Canadian Grand Prix,1,track marshal Mark Robinson was run over by a recovery vehicle and died
+N5,race_1988_06,1988 Detroit Grand Prix,0,
+N5,race_2007_06,2007 Canadian Grand Prix,0,
+N5,race_1996_03,1996 Argentine Grand Prix,0,
+N5,race_2020_15,2020 Bahrain Grand Prix,0,
+N5,race_2007_08,2007 French Grand Prix,1,"three people were killed in a helicopter crash at the circuit on the Saturday night (an accident during the weekend, but not a racing one)"
+N5,race_1980_04,1980 United States Grand Prix West,0,
+N5,race_1995_14,1995 European Grand Prix,0,
+N5,race_1982_08,1982 Canadian Grand Prix,1,Riccardo Paletti died after a crash at the start
+N5,race_1993_02,1993 Brazilian Grand Prix,0,
+N5,race_1989_16,1989 Australian Grand Prix,0,
+N5,race_1982_07,1982 Detroit Grand Prix,0,
+N5,race_1968_03,1968 Monaco Grand Prix,0,
+N5,race_1978_14,1978 Italian Grand Prix,1,Ronnie Peterson died after an accident at the start of the race
+N5,race_1978_15,1978 United States Grand Prix,0,
+N5,race_1973_15,1973 United States Grand Prix,1,François Cevert died during qualifying
+N5,driver_dolhem,José Dolhem,0,
+N5,driver_ratzenberger,Roland Ratzenberger,0,
+N5,driver_beauman,Don Beauman,0,
+N5,race_1973_10,1973 Dutch Grand Prix,1,Roger Williamson was killed in the race
+N5,race_1984_02,1984 South African Grand Prix,0,
+N5,race_2015_16,2015 United States Grand Prix,0,
+N5,race_1953_02,1953 Indianapolis 500,1,Chet Miller died in a crash in practice and Carl Scarborough died of heat prostration after the race
+N5,race_2000_14,2000 Italian Grand Prix,1,marshal Paolo Gislimberti was killed by a wheel in a crash on the first lap
+N5,race_1954_02,1954 Indianapolis 500,0,
+N5,race_1966_03,1966 French Grand Prix,0,
+N5,race_1961_07,1961 Italian Grand Prix,1,von Trips and spectators were killed in a crash on lap 2
+N5,race_1982_12,1982 German Grand Prix,0,
+N5,race_1975_04,1975 Spanish Grand Prix,1,four people were killed by Stommelen's car after it crashed into a spectator area
+N5,race_1982_09,1982 Dutch Grand Prix,0,
+N5,race_1985_09,1985 German Grand Prix,0,
+N5,race_2014_15,2014 Japanese Grand Prix,1,Bianchi died nine months later of the head injuries he sustained in the race
+N5,race_1986_05,1986 Belgian Grand Prix,0,
+N5,race_1994_04,1994 Monaco Grand Prix,0,
+N5,race_2009_10,2009 Hungarian Grand Prix,0,
+N5,race_1985_07,1985 French Grand Prix,0,
+N5,race_1995_05,1995 Monaco Grand Prix,0,
+N6,race_2008_01,2008 Australian Grand Prix,0,
+N6,race_2004_01,2004 Australian Grand Prix,0,
+N6,race_2021_12,2021 Belgian Grand Prix,0,
+N6,race_2008_15,2008 Singapore Grand Prix,0,
+N6,race_1993_16,1993 Australian Grand Prix,0,
+N6,race_1969_06,1969 British Grand Prix,0,
+N6,race_1989_15,1989 Japanese Grand Prix,0,
+N6,race_2021_22,2021 Abu Dhabi Grand Prix,0,
+N6,race_2005_09,2005 United States Grand Prix,0,
+N6,race_2009_10,2009 Hungarian Grand Prix,0,
+N6,race_2004_09,2004 United States Grand Prix,0,
+N6,race_1995_05,1995 Monaco Grand Prix,0,
+N6,race_2023_09,2023 Austrian Grand Prix,0,
+N6,race_2006_03,2006 Australian Grand Prix,0,
+N6,race_2009_14,2009 Singapore Grand Prix,0,
+N6,race_2023_18,2023 United States Grand Prix,1,Hamilton and Leclerc were disqualified for excessively worn skid blocks
+N6,race_2005_04,2005 San Marino Grand Prix,1,the BAR team was disqualified for underweight cars
+N6,race_2022_13,2022 Hungarian Grand Prix,0,
+N6,race_2021_11,2021 Hungarian Grand Prix,1,Vettel was disqualified because too little fuel could be extracted from his car for the sample
+N6,driver_brundle,Martin Brundle,0,
+N6,race_1982_05,1982 Belgian Grand Prix,1,Lauda was disqualified because his car was underweight
+N6,race_2000_02,2000 Brazilian Grand Prix,1,Coulthard was disqualified for an illegal front wing endplate
+N6,race_2010_14,2010 Italian Grand Prix,0,
+N6,race_1998_01,1998 Australian Grand Prix,0,
+N6,race_2000_04,2000 British Grand Prix,0,
+N6,race_2001_01,2001 Australian Grand Prix,0,
+N6,race_2000_06,2000 European Grand Prix,1,Heidfeld was disqualified because his Prost was underweight
+N6,race_2001_16,2001 United States Grand Prix,1,Trulli's skid block was found thinner than allowed after the race
+N6,race_1998_02,1998 Brazilian Grand Prix,1,Damon Hill was disqualified because his car did not meet the minimum weight
+N6,race_2000_03,2000 San Marino Grand Prix,0,
+N6,race_2014_01,2014 Australian Grand Prix,1,Ricciardo was disqualified for an illegal fuel flow
+N6,race_1999_15,1999 Malaysian Grand Prix,1,both Ferraris were disqualified for an infringement on their bargeboards
+N6,race_2025_22,2025 Las Vegas Grand Prix,1,Norris and Piastri were disqualified for excessive plank wear
+N6,race_2018_18,2018 United States Grand Prix,1,Ocon and Magnussen were disqualified for fuel-related breaches
+N6,race_2026_04,2026 Miami Grand Prix,1,Hadjar was disqualified from qualifying because his floor protruded outside the permitted volume
+N6,race_1988_11,1988 Belgian Grand Prix,1,both Benettons were disqualified for irregular fuel
+N6,race_2002_06,2002 Austrian Grand Prix,0,
+N6,race_2009_01,2009 Australian Grand Prix,1,"the Toyotas were disqualified (their result moved Webber up), after protests about the legality of the cars"
+N7,driver_sirotkin,Sergey Sirotkin,0,
+N7,driver_gaillard,Patrick Gaillard,0,
+N7,driver_irwin,Chris Irwin,0,
+N7,driver_scott_Brown,Archie Scott Brown,0,
+N7,driver_greene,Keith Greene,0,
+N7,driver_wilson,Justin Wilson,1,a T5 vertebra fracture in 2013 ended his season; he recovered and was retained for 2014
+N7,driver_kevin_magnussen,Kevin Magnussen,0,
+N7,driver_elisian,Ed Elisian,0,
+N7,driver_bourdais,Sébastien Bourdais,0,
+N7,driver_stewart,Jackie Stewart,1,"an F2 injury at Jarama made him miss two Grands Prix in 1968, and he came back to win at Zandvoort"
+N7,driver_jack_brabham,Jack Brabham,0,
+N7,driver_amon,Chris Amon,1,"three broken ribs in a practice accident made him miss two Grands Prix, and he raced again afterwards"
+N7,driver_peterson,Ronnie Peterson,0,
+N7,driver_webber,Mark Webber,0,
+N7,driver_berger,Gerhard Berger,1,broke his neck in a road accident early in his career and recovered; later missed one race after his burns at Imola in 1989
+N7,driver_kubica,Robert Kubica,1,"seriously injured in a 2011 rally crash (partial forearm amputation), with a later return to racing"
+N7,driver_ricciardo,Daniel Ricciardo,0,
+N7,driver_pironi,Didier Pironi,0,
+N7,driver_michael_schumacher,Michael Schumacher,1,broke his leg in 1999 and returned to win the 2000 title
+N7,race_1990_14,1990 Spanish Grand Prix,0,
+N7,race_1995_17,1995 Australian Grand Prix,0,
+N7,driver_grosjean,Romain Grosjean,0,
+N7,driver_lauda,Niki Lauda,1,severe burns at the 1976 German Grand Prix and back racing six weeks later
+N7,driver_fangio,Juan Fangio,0,
+N7,driver_blundell,Mark Blundell,0,
+N7,driver_regazzoni,Clay Regazzoni,0,
+N7,driver_hall,Jim Hall,1,"injured in an accident at Mosport and replaced by Penske, then came back to race the Chaparrals"
+N7,driver_jerry_unser,Jerry Unser,0,
+N7,driver_paletti,Riccardo Paletti,0,
+N7,driver_zorzi,Renzo Zorzi,0,
+N7,driver_guerrero,Roberto Guerrero,1,"a massive accident left him in a coma for 17 days, and he later returned to racing"
+N7,driver_lewis-evans,Stuart Lewis-Evans,0,
+N7,driver_massa,Felipe Massa,1,"seriously injured by a spring in qualifying in Hungary in 2009, missed the rest of the season and returned"
+N7,driver_badoer,Luca Badoer,1,broke his hand in a testing accident before Brazil and came back at Imola
+N7,driver_brambilla,Vittorio Brambilla,1,"serious head injuries at Monza in 1978, recovered and returned for the 1979 Italian Grand Prix"
+N7,driver_ickx,Jacky Ickx,0,
+N7,driver_raikkonen,Kimi Räikkönen,0,
+N7,driver_stroll,Lance Stroll,0,
+N7,driver_serafini,Dorino Serafini,1,"serious injuries in the 1951 Mille Miglia, several operations, and a comeback in 1954"
+N7,driver_hill,Graham Hill,1,broke both legs at the 1969 United States Grand Prix and returned as a privateer in 1970
+N7,driver_jules_bianchi,Jules Bianchi,0,
+N8,driver_gregory,Masten Gregory,1,won the 1965 24 Hours of Le Mans
+N8,driver_pescarolo,Henri Pescarolo,1,four-time winner of the 24 Hours of Le Mans
+N8,driver_hill,Graham Hill,1,won the 1966 Indianapolis 500 and the 1972 24 Hours of Le Mans
+N8,driver_sommer,Raymond Sommer,1,won the 24 Hours of Le Mans in 1932 and 1933
+N8,driver_goldsmith,Paul Goldsmith,0,
+N8,driver_simon,André Simon,0,
+N8,driver_branca,Toni Branca,0,
+N8,driver_alboreto,Michele Alboreto,1,won the 1997 24 Hours of Le Mans
+N8,driver_hulkenberg,Nico Hülkenberg,1,won the 2015 24 Hours of Le Mans
+N8,driver_stewart,Jackie Stewart,1,"narrowly missed a win at the 1966 Indianapolis 500, at his first attempt, while leading by over a lap"
+N8,driver_mairesse,Willy Mairesse,1,"second at the 1961 24 Hours of Le Mans, beating the previous distance record"
+N8,race_1959_02,1959 Indianapolis 500,0,
+N8,race_1957_03,1957 Indianapolis 500,0,
+N8,team_parnelli,Parnelli,0,
+N8,driver_baldi,Mauro Baldi,1,won the 1994 24 Hours of Le Mans
+N8,driver_george_amick,George Amick,1,1958 Indianapolis 500 Rookie of the Year
+N8,driver_bell,Derek Bell,1,five-time winner of the 24 Hours of Le Mans
+N8,driver_martini,Pierluigi Martini,1,won the 1999 24 Hours of Le Mans
+N8,driver_bettenhausen,Tony Bettenhausen,0,
+N8,driver_ericsson,Marcus Ericsson,1,won the 2022 Indianapolis 500
+N8,driver_flaherty,Pat Flaherty,1,won the 1956 Indianapolis 500
+N8,driver_connor,Pat O'Connor,1,pole position at the 1957 Indianapolis 500
+N8,driver_emerson_fittipaldi,Emerson Fittipaldi,1,won the Indianapolis 500 in 1989 and 1993
+N8,driver_mario_andretti,Mario Andretti,1,won the 1969 Indianapolis 500
+N8,driver_rosier,Louis Rosier,1,won the 1950 24 Hours of Le Mans with his son
+N8,driver_shelby,Carroll Shelby,1,won the 1959 24 Hours of Le Mans
+N8,driver_attwood,Richard Attwood,1,won the 1970 24 Hours of Le Mans
+N8,driver_brabham,David Brabham,1,won the 2009 24 Hours of Le Mans
+N8,driver_buemi,Sébastien Buemi,1,four-time winner of the 24 Hours of Le Mans
+N8,driver_fisichella,Giancarlo Fisichella,1,GTE class wins at Le Mans in 2012 and 2014
+N8,driver_brendon_hartley,Brendon Hartley,1,three-time winner of the 24 Hours of Le Mans
+N8,driver_salvadori,Roy Salvadori,1,won the 1959 24 Hours of Le Mans
+N8,driver_darter,Duane Carter,0,
+N8,driver_thomson,Johnny Thomson,1,pole position at the 1959 Indianapolis 500
+N8,driver_cross,Art Cross,1,second at the 1953 Indianapolis 500 and the first Indy 500 Rookie of the Year
+N8,driver_bianchi,Lucien Bianchi,1,won the 1968 24 Hours of Le Mans
+N8,driver_enge,Tomáš Enge,0,
+N8,driver_alonso,Fernando Alonso,1,two-time winner of the 24 Hours of Le Mans
+N8,driver_herbert,Johnny Herbert,1,won the 1991 24 Hours of Le Mans
+N8,driver_weidler,Volker Weidler,1,won the 1991 24 Hours of Le Mans with Mazda
+N8,driver_etancelin,Philippe Étancelin,1,won the 1934 24 Hours of Le Mans
+N8,driver_grouillard,Olivier Grouillard,0,
+N9,team_afm,AFM,0,
+N9,team_sauber,Sauber,0,
+N9,team_matra,Matra,1,Matra Automobiles went bankrupt in 2003 after poor financial performance
+N9,team_bmw_sauber,BMW Sauber,0,
+N9,team_rb,RB F1 Team,0,
+N9,team_brawn,Brawn,1,"born from Honda's withdrawal, which was caused by the 2008 financial crisis"
+N9,team_surtees,Surtees,1,"short of money from 1975, the team ended up closing for good"
+N9,team_ags,AGS,1,"the year ""ended with a disaster"" financially, and the team closed after the 1991 Spanish Grand Prix"
+N9,team_virgin,Virgin,0,
+N9,team_onyx,Onyx,1,its finances dried up and the team collapsed in dire financial straits
+N9,team_renault,Renault,1,withdrew at the end of 1985 because of major financial problems at Renault
+N9,team_red_bull,Red Bull,0,
+N9,team_arrows,Arrows,1,"mounting debts, liquidation at the end of 2002"
+N9,circuit_riverside,Riverside International Raceway,0,
+N9,team_footwork,Footwork,0,
+N9,team_stewart,Stewart,0,
+N9,team_prost,Prost,1,increasing debts and bankruptcy in early 2002
+N9,team_simca,Simca,0,
+N9,team_mclaren,McLaren,0,
+N9,team_politoys,Politoys,0,
+N9,team_super_aguri,Super Aguri,1,withdrew after four races of 2008 because of financial difficulties
+N9,team_mercedes,Mercedes,0,
+N9,team_bmw,BMW,0,
+N9,team_toleman,Toleman,0,
+N10,team_alta,Alta,0,
+N10,team_trojan,Trojan,0,
+N10,team_audi,Audi,0,
+N10,team_eagle,Eagle,0,
+N10,team_nichels,Nichels,0,
+N10,team_politoys,Politoys,0,
+N10,team_kojima,Kojima,0,
+N10,team_bar,BAR,0,
+N10,team_virgin,Virgin,0,
+N10,team_red_bull,Red Bull,0,
+N10,team_lola,Lola,0,
+N10,team_renault,Renault,0,
+N10,team_benetton,Benetton,0,
+N10,team_minardi,Minardi,0,
+N10,team_williams,Williams,1,"the active suspension and traction control of the FW15C, beyond anything the other teams had, were banned for 1994"
+N10,team_simtek,Simtek,0,
+N10,team_march,March,0,
+N10,team_rial,Rial,0,
+N10,team_token,Token,0,
+N10,team_osella,Osella,0,
+N10,team_larrousse,Larrousse,0,
+N10,team_super_aguri,Super Aguri,0,
+N10,team_mclaren,McLaren,1,"its ""brake steer"" system was banned after a protest by Ferrari in 1998"
+N10,team_toyota,Toyota,0,
+N10,team_ferrari,Ferrari,0,
+N10,team_fittipaldi,Fittipaldi,0,
+N10,team_ferguson,Ferguson,1,"pioneered four-wheel drive in Formula One, a technology banned in 1983"
+N11,team_afm,AFM,0,
+N11,team_alfa,Alfa Romeo,0,
+N11,team_bmw,BMW,0,
+N11,team_brabham,Brabham,1,owned by Bernie Ecclestone during most of the 1970s and 1980s
+N11,team_mercedes,Mercedes,1,bought the Brawn GP team in 2010 and rebranded it as Mercedes
+N11,team_toyota,Toyota,1,Toyota Team Europe was bought by Toyota in 1993 and renamed Toyota Motorsport GmbH
+N11,team_mclaren,McLaren,1,"merged with Ron Dennis' Project Four in 1981, followed by a buyout of the original shareholders"
+N11,team_pacific,Pacific,1,"the text describes a team acquired and renamed (Bettenhausen Motorsports to HVM Racing, then Minardi Team USA)"
+N11,team_hrt,HRT,1,sold to Carabante before its debut and to Thesan Capital in 2011
+N11,team_onyx,Onyx,1,changed owners several times; Monteverdi bought 50% of the team
+N11,team_red_bull,Red Bull,1,"Stewart was sold to Ford and renamed Jaguar, which Red Bull bought in 2004"
+N11,team_lotus_racing,Lotus,1,bought the historic Team Lotus brand and became Caterham
+N11,team_tyrrell,Tyrrell,1,bought by British American Tobacco in 1997
+N11,team_era,ERA,0,
+N11,team_force_india,Force India,1,its assets were bought by Racing Point UK and the team was renamed Racing Point
+N11,team_lola,Lola,1,the company was bought by Martin Birrane
+N11,team_cadillac,Cadillac F1 Team,1,the Andretti entry was renamed Cadillac
+N11,team_caterham,Caterham,1,sold to a consortium of Swiss and Middle Eastern investors in 2014
+N11,team_matra,Matra,1,"Matra Automobiles was sold, and Matra was absorbed by Lagardère and merged into Aérospatiale-Matra"
+N11,team_frazer_nash,Frazer Nash,1,the business was sold to AFN Limited in 1927
+N11,team_maserati,Maserati,1,the Maserati brothers sold their shares to the Orsi family; later owned by Citroën
+N11,team_alpine,Alpine F1 Team,1,Toleman was bought by Benetton and renamed; Renault F1 Team was renamed Alpine in 2021
+N11,team_footwork,Footwork,1,Arrows was renamed Footwork after Ohashi's investment; Walkinshaw later bought a controlling interest
+N11,team_bmw_sauber,BMW Sauber,1,BMW bought Sauber in 2005 and sold it back to Peter Sauber in 2009
+N11,team_audi,Audi,1,Audi acquired Sauber
+N12,circuit_las_vegas,Las Vegas Street Circuit,0,
+N12,circuit_charade,Charade Circuit,0,
+N12,circuit_jerez,Circuito de Jerez,1,a new chicane (the Senna curve) was built at the corner of Martin Donnelly's 1990 accident
+N12,circuit_americas,Circuit of the Americas,0,
+N12,circuit_jeddah,Jeddah Corniche Circuit,0,
+N12,circuit_tremblant,Circuit Mont-Tremblant,0,
+N12,circuit_essarts,Rouen-Les-Essarts,1,"a permanent chicane was built at Six Frères, where Jo Schlesser was killed in 1968"
+N12,circuit_valencia,Valencia Street Circuit,0,
+N12,circuit_long_beach,Long Beach,0,
+N12,circuit_ricard,Circuit Paul Ricard,1,the circuit was modified to make it safer after de Angelis' fatal testing crash
+N12,circuit_bremgarten,Circuit Bremgarten,0,
+N12,circuit_silverstone,Silverstone Circuit,1,"modified after the deaths of Senna and Ratzenberger at Imola in 1994, like many circuits (an accident at another circuit)"
+N12,circuit_monaco,Circuit de Monaco,1,after accidents in 2011 (Pérez) drivers urged changes between the tunnel exit and the Nouvelle Chicane
+N12,circuit_zandvoort,Circuit Park Zandvoort,0,
+N12,race_2005_16,2005 Belgian Grand Prix,0,
+N12,driver_hawthorn,Mike Hawthorn,0,
+N12,race_1986_04,1986 Monaco Grand Prix,0,
+N12,race_2005_09,2005 United States Grand Prix,0,
+N12,circuit_kyalami,Kyalami,0,
+N12,circuit_miami,Miami International Autodrome,0,
+N12,circuit_portimao,Autódromo Internacional do Algarve,0,
+N12,circuit_okayama,Okayama International Circuit,0,
+N12,circuit_marina_bay,Marina Bay Street Circuit,0,
+N12,circuit_hungaroring,Hungaroring,0,
+N12,circuit_red_bull_ring,Red Bull Ring,1,"fatal crashes at the Bosch and Tiroch curves ""sealed the decision"" to change the circuit, which was shortened and rebuilt"
+N12,circuit_sebring,Sebring International Raceway,1,"after the 1966 12 Hours with five fatalities, the track was widened and the Webster Turn replaced by a chicane"
+N13,circuit_detroit,Detroit Street Circuit,1,"after the race, drivers strongly criticised the crumbling track surface"
+N13,circuit_las_vegas,Las Vegas Street Circuit,0,
+N13,circuit_red_bull_ring,Red Bull Ring,1,"many considered the Österreichring dangerous, especially the Bosch Kurve"
+N13,circuit_albert_park,Albert Park Grand Prix Circuit,0,
+N13,circuit_americas,Circuit of the Americas,0,
+N13,circuit_valencia,Valencia Street Circuit,0,
+N13,circuit_pescara,Pescara Circuit,1,extremely dangerous; Ferrari did not send its cars out of fear for its drivers' safety
+N13,circuit_vegas,Las Vegas Strip Street Circuit,0,
+N13,circuit_monaco,Circuit de Monaco,0,
+N13,circuit_catalunya,Circuit de Barcelona-Catalunya,0,
+N13,circuit_nivelles,Nivelles-Baulers,1,by 1980 the circuit was deemed too dangerous for car racing
+N13,circuit_marina_bay,Marina Bay Street Circuit,0,
+N13,circuit_villeneuve,Circuit Gilles Villeneuve,0,
+N13,circuit_hockenheimring,Hockenheimring,0,
+N13,race_1968_06,1968 French Grand Prix,0,
+N13,driver_macklin,Lance Macklin,0,
+N13,race_2004_09,2004 United States Grand Prix,0,
+N13,race_1973_05,1973 Belgian Grand Prix,0,
+N13,circuit_istanbul,Istanbul Park,0,
+N13,circuit_miami,Miami International Autodrome,0,
+N13,circuit_suzuka,Suzuka Circuit,0,
+N13,circuit_phoenix,Phoenix street circuit,0,
+N13,circuit_fuji,Fuji Speedway,1,Honda stayed away in 1966 for safety reasons; Lauda withdrew in 1976 because of the dangerous conditions
+N13,circuit_riverside,Riverside International Raceway,0,
+N13,circuit_watkins_glen,Watkins Glen,1,the circuit was unsafe for the faster ground effect cars of the late 1970s
+N13,circuit_brands_hatch,Brands Hatch,0,
+N13,circuit_avus,AVUS,1,considered too dangerous; many teams refused to show up
+N13,circuit_yas_marina,Yas Marina Circuit,1,Fisichella said the pit exit was very difficult and dangerous
+N13,circuit_montjuic,Montjuïc,1,many drivers felt the circuit was unsafe and Fittipaldi withdrew in protest

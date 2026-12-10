@@ -43,6 +43,10 @@ with open(os.path.join(HERE, 'schema.json'), encoding='utf-8') as file:
     SINGLE_VALUED = {f['name'] for f in json.load(file)['add-field'] if not f.get('multiValued')}
 NEEDS = [{'id': n['id'], 'need': n['need'], 'type': n['type'], 'q': n['q'], 'q_nl': n['q_nl']}
          for n in CONFIG['needs']]
+# A query equal to the keyword or the natural-language query of an information need is searched as in
+# the evaluation: lexical systems get its keywords and neural ones its natural-language query (and the
+# keywords for their lexical stage), so the web application shows the top 10 that were judged.
+NEED_BY_QUERY = {' '.join(n[key].split()): n for n in NEEDS for key in ('q', 'q_nl')}
 
 TYPES = ('race', 'driver', 'team', 'circuit')
 ROWS = 10
@@ -132,13 +136,13 @@ def parse_year(value):
     return year
 
 
-def neural_ranking(system, query, doc_type, seasons):
+def neural_ranking(system, query, query_nl, doc_type, seasons):
     """Top NEURAL_ROWS documents of a semantic, hybrid or rerank system, as search.run gives them."""
-    key = (system, query, doc_type, seasons)
+    key = (system, query, query_nl, doc_type, seasons)
     if key in _neural_cache:
         _neural_cache.move_to_end(key)
         return _neural_cache[key]
-    need = {'q': query, 'q_nl': query, 'type': None if doc_type == 'all' else doc_type,
+    need = {'q': query, 'q_nl': query_nl, 'type': None if doc_type == 'all' else doc_type,
             'filters': [seasons] if seasons else []}
     with _neural_lock:
         ranked = pipelines.run(SYSTEMS, system, need, NEURAL_ROWS)
@@ -148,10 +152,10 @@ def neural_ranking(system, query, doc_type, seasons):
     return ranked
 
 
-def neural_search(system, query, doc_type, seasons, page):
+def neural_search(system, query, query_nl, doc_type, seasons, page):
     """Response of a neural system: its ranking, with the fields and highlights of each document read
     from Solr (dense retrieval cannot filter by season, so the season filter is applied here)."""
-    ranked = neural_ranking(system, query, doc_type, seasons)
+    ranked = neural_ranking(system, query, query_nl, doc_type, seasons)
     ids = [doc['id'] for doc in ranked]
     params = [('q', '{!terms f=id}' + ','.join(ids)), ('rows', len(ids) or 1), ('fl', FIELDS), ('wt', 'json'),
               ('hl', 'true'), ('hl.method', 'unified'), ('hl.q', query), ('hl.qparser', 'edismax'),
@@ -225,9 +229,13 @@ class SearchHandler(SimpleHTTPRequestHandler):
             return self.send_json(400, {'error': message})
 
         mode = SYSTEMS[system].get('mode', 'lexical')
+        known = NEED_BY_QUERY.get(' '.join(query.split()))
+        # the evaluation filtered by the type of the need unless the system says otherwise (filter_type)
+        evaluated_type = known and (known['type'] if SYSTEMS[system].get('filter_type', True) else 'all')
+        as_evaluated = bool(known) and doc_type == evaluated_type and not start and not end
         corrected = None
         try:
-            typos = unknown_words(query) if get('exact') != '1' else []
+            typos = unknown_words(query) if get('exact') != '1' and not known else []
             corrected = correct(query, typos) if typos else None
         except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, KeyError):
             pass  # the main search below reports the error
@@ -235,7 +243,9 @@ class SearchHandler(SimpleHTTPRequestHandler):
 
         if mode in NEURAL:
             try:
-                response = neural_search(system, corrected or query, doc_type, seasons, page)
+                keywords = known['q'] if known else corrected or query
+                natural = known['q_nl'] if known else corrected or query
+                response = neural_search(system, keywords, natural, doc_type, seasons, page)
             except HTTPError as error:
                 if 'f1_passages' in error.url:
                     return self.send_json(503, {'error': 'Semantic search needs the passage core f1_passages: '
@@ -247,11 +257,12 @@ class SearchHandler(SimpleHTTPRequestHandler):
             except (ImportError, OSError) as error:
                 return self.send_json(503, {'error': f'The neural model could not be loaded: {error}'})
             return self.send_json(200, {'corrected': corrected, 'marks': [HL_PRE, HL_POST], 'mode': mode,
-                                        **response})
+                                        'need': known and known['id'], 'as_evaluated': as_evaluated,
+                                        'evaluated_type': evaluated_type, **response})
 
         expansion = None
         extra_params = []
-        searched = corrected or query
+        searched = known['q'] if known else corrected or query
         orig_system = system
         if mode in EXPANSION:
             need = {'q': searched, 'q_nl': searched, 'type': None if doc_type == 'all' else doc_type,
@@ -267,8 +278,9 @@ class SearchHandler(SimpleHTTPRequestHandler):
 
         core = SYSTEMS[system].get('core')
         settings = {k: v for k, v in SYSTEMS[system].items() if k not in ('filter_type', 'core')}
-        if mode == 'prf' and SYSTEMS[orig_system].get('isolate_pf2', True) and expansion:
-            settings, searched, extra_params = pipelines.prf.isolated_query(settings, corrected or query, expansion)
+        if mode in EXPANSION and SYSTEMS[orig_system].get('isolate_pf2', True) and expansion:
+            settings, searched, extra_params = pipelines.prf.isolated_query(
+                settings, known['q'] if known else corrected or query, expansion)
         filters = []
         if doc_type != 'all':
             filters.append(f'{{!tag=type}}type:{doc_type}')
@@ -321,6 +333,9 @@ class SearchHandler(SimpleHTTPRequestHandler):
         self.send_json(200, {
             'corrected': corrected,
             'mode': mode,
+            'need': known and known['id'],
+            'as_evaluated': as_evaluated,
+            'evaluated_type': evaluated_type,
             'expansion': expansion,
             'total': total,
             'page': page,

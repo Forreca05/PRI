@@ -53,21 +53,30 @@ REFERENCE_STYLE = ('#3d3d3a', 's')
 BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED = (
     '#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647')
 OVERVIEW = {'simple': ('#a3a29d', 'o'), 'boosted': REFERENCE_STYLE, 'semantic': (BLUE, 'D'), 'hybrid': (ORANGE, 'P'),
-            'rerank': (AQUA, 'X'), 'prf': (YELLOW, 'v'), 'synonyms': (MAGENTA, '*')}
+            'rerank_fused': (AQUA, 'X'), 'prf': (YELLOW, 'v'), 'synonyms': (MAGENTA, '*')}
 GROUPS = {  # one figure per family of queries.json (the key carries the slide number)
     's01_bm25': {'schemaless': (RED, '^'), 'simple': ('#a3a29d', 'o'), 'boosted': REFERENCE_STYLE},
     's01_bm25_ablation': {'boosted': REFERENCE_STYLE, 'boosted_no_filter': (GREEN, 'v'),
                           'boosted_no_weights': (VIOLET, '<'), 'boosted_no_proximity': (RED, '>')},
-    's02_query_reformulation': {'boosted': REFERENCE_STYLE, 'synonyms': (MAGENTA, '*'), 'synonyms_full': (GREEN, 'v')},
+    's02_query_reformulation': {'boosted': REFERENCE_STYLE, 'synonyms': (MAGENTA, '*'), 'synonyms_full': (GREEN, 'v'),
+                                'synonyms_raw': (RED, '^')},
     's03_prf': {'boosted': REFERENCE_STYLE, 'prf': (YELLOW, 'v'), 'prf_docs5': (GREEN, '<'),
                 'prf_terms20': (VIOLET, '>'), 'prf_raw': (RED, '^')},
     's07_s08_dense': {'boosted': REFERENCE_STYLE, 'semantic': (BLUE, 'D'), 'semantic_summary': (GREEN, 'v'),
                       'semantic_mean': (VIOLET, '<'), 'semantic_sum': (RED, '>'), 'semantic_keywords': (YELLOW, 'h')},
     's11_hybrid': {'boosted': REFERENCE_STYLE, 'semantic': (BLUE, 'D'), 'hybrid_summary': (VIOLET, '<'),
                    'hybrid': (ORANGE, 'P')},
-    's13_cross_encoder': {'boosted': REFERENCE_STYLE, 'rerank': (AQUA, 'X'), 'rerank_d20': (GREEN, 'v'),
-                          'rerank_hybrid': (VIOLET, '<')},
+    's13_cross_encoder': {'boosted': REFERENCE_STYLE, 'rerank_fused': (AQUA, 'X'), 'rerank': (GREEN, 'v'),
+                          'rerank_fused05': (YELLOW, 'h'), 'rerank_d20': (RED, '>'), 'rerank_hybrid': (VIOLET, '<'),
+                          'rerank_synonyms': (MAGENTA, '*'), 'rerank_l12': (BLUE, 'D')},
 }
+# Rows of the heat map, in the order of the results table of the report (lexical, dense, hybrid,
+# thesaurus, PRF, re-ranking); systems missing here are added at the end.
+HEATMAP_ORDER = ['schemaless', 'simple', 'boosted', 'boosted_no_filter', 'boosted_no_weights', 'boosted_no_proximity',
+                 'semantic_summary', 'semantic', 'semantic_mean', 'semantic_sum', 'semantic_keywords',
+                 'hybrid', 'hybrid_summary', 'synonyms', 'synonyms_full', 'synonyms_raw',
+                 'prf', 'prf_docs5', 'prf_terms20', 'prf_raw', 'rerank_fused', 'rerank_fused05', 'rerank',
+                 'rerank_d20', 'rerank_hybrid', 'rerank_synonyms', 'rerank_l12']
 HEAT = ['#ffffff', '#cce3fd', '#84b9f3', '#338ced', '#2370cd', '#1757ac', '#0e3d7e']  # sequential, one hue
 INK, MUTED, AXIS, GRID = '#0b0b0b', '#52514e', '#8a8984', '#e6e5e0'
 
@@ -314,8 +323,9 @@ if __name__ == '__main__':
     # AP of every system on every need (sequential scale, values written in each cell)
     from matplotlib.colors import LinearSegmentedColormap
     columns = needs + ['MAP']
-    matrix = [[ap_of(s, c) for c in columns] for s in systems]
-    fig, ax = plt.subplots(figsize=(7.2, 0.26 * len(systems) + 0.8))
+    rows_order = [s for s in HEATMAP_ORDER if s in systems] + [s for s in systems if s not in HEATMAP_ORDER]
+    matrix = [[ap_of(s, c) for c in columns] for s in rows_order]
+    fig, ax = plt.subplots(figsize=(7.2, 0.26 * len(rows_order) + 0.8))
     ax.imshow(matrix, cmap=LinearSegmentedColormap.from_list('ap', HEAT), vmin=0, vmax=1, aspect='auto')
     for i, values in enumerate(matrix):
         for j, value in enumerate(values):
@@ -323,7 +333,7 @@ if __name__ == '__main__':
                     color='white' if value > 0.55 else INK, fontweight='bold' if j == len(needs) else 'normal')
     ax.axvline(len(needs) - 0.5, color='white', linewidth=3)
     ax.set_xticks(range(len(columns)), columns, fontsize=7.5)
-    ax.set_yticks(range(len(systems)), [LABELS[s] for s in systems], fontsize=7.5)
+    ax.set_yticks(range(len(rows_order)), [LABELS[s] for s in rows_order], fontsize=7.5)
     ax.tick_params(length=0)
     ax.xaxis.tick_top()
     for spine in ax.spines.values():

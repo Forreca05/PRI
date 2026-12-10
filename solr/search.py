@@ -10,7 +10,8 @@ pipelines of the course slides ("Information Retrieval Pipelines"); the slide nu
     "semantic"   7+8   Dense retrieval, multi-vector docs    semantic.py (q_nl, or "query": "q";
                                                              "aggregation": max, mean or sum3)
     "hybrid"     11    Hybrid retrieval (RRF)                semantic.rrf ("fuse": [a, b], "rrf_k")
-    "rerank"     13    Cross-encoder re-ranking              rerank.py (top "depth" of "base")
+    "rerank"     13    Cross-encoder re-ranking              rerank.py (top "depth" of "base";
+                                                             "model", "fusion": rrf | interpolate, "alpha")
 
 The relevance judgements (slide 18 for the LLM ones) are in qrels/ and llm_judge.py.
 run() is also used by the web application (webapp.py), with any query and filters.
@@ -71,7 +72,8 @@ def expand_query(systems: dict, name: str, need: dict) -> tuple:
     """Slides 2 and 3: the rewritten keyword query of a "synonyms" or "prf" system, and the added terms."""
     params = systems[name]
     if params['mode'] == 'synonyms':
-        return synonyms.expand(need['q'], params.get('weight', 0.5))
+        return synonyms.expand(need['q'], params.get('weight', 0.5), dedupe=params.get('dedupe', True),
+                               normalize=params.get('normalize', True))
     base_params = systems[params['base']]
     doc_type = need.get('type') if base_params.get('filter_type', True) else None
     feedback = run(systems, params['base'], need, params.get('docs', 10))  # first pass, assumed relevant
@@ -103,13 +105,14 @@ def run(systems: dict, name: str, need: dict, rows: int = TOP) -> list:
                             params.get('rrf_k', semantic.RRF_K))
     if mode == 'rerank':
         candidates = run(systems, params['base'], need, params.get('depth', 50))
-        return rerank.rerank(need['q_nl'], candidates, rows)
+        return rerank.rerank(need['q_nl'], candidates, rows, params.get('model', rerank.MODEL),
+                             params.get('fusion'), params.get('alpha', 0.5))
     if mode in ('prf', 'synonyms'):
         query, added = expand_query(systems, name, need)
         if 'id' in need:
             EXPANSIONS.setdefault(name, {})[need['id']] = added
         base = dict(systems[params['base']])
-        if mode == 'prf' and params.get('isolate_pf2', True) and added:
+        if params.get('isolate_pf2', True) and added:
             base, query, extra = prf.isolated_query(base, need['q'], added)
             return search(base, {**need, 'q': query, 'extra_params': extra}, rows)
         return search(base, {**need, 'q': query}, rows)

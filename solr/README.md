@@ -44,11 +44,11 @@ O guia [docs/exploracoes.md](../docs/exploracoes.md) explica cada uma caixa a ca
 |---|---|---|---|---|
 | 1 | BM25 baseline (referência) | — | parâmetros do Solr | `boosted`, `simple`, `schemaless` |
 | 1 | BM25 baseline: ablação do boosted | — | parâmetros do Solr | `boosted_no_filter`, `boosted_no_weights`, `boosted_no_proximity` |
-| 2 | Query reformulation (thesaurus) | Emilie Kernivinen | `synonyms.py`, `synonyms.txt` | `synonyms` (peso 0.5), `synonyms_full` (peso 1) |
+| 2 | Query reformulation (thesaurus) | Emilie Kernivinen | `synonyms.py`, `synonyms.txt` | `synonyms` (sistema final: peso 0.5), `synonyms_full` (peso 1), `synonyms_raw` (ablação: sem deduplicar nem normalizar) |
 | 3 | Pseudo-relevance feedback | José Ferreira | `prf.py` | `prf` (10 docs, 10 termos), `prf_docs5`, `prf_terms20`, `prf_raw` (ablação sem filtros) |
 | 7 + 8 | Dense retrieval + multi-vector documents | João Ferreira | `semantic.py`, `pipeline/embed.py` | `semantic` (max), `semantic_summary`, `semantic_mean`, `semantic_sum` (3 melhores), `semantic_keywords` (query `q` em vez de `q_nl`) |
 | 11 | Hybrid retrieval (RRF) | João Ferreira | `semantic.py` (`rrf`) | `hybrid`, `hybrid_summary` |
-| 13 | Cross-encoder re-ranking | João Marques | `rerank.py` | `rerank` (top 50 do boosted), `rerank_d20`, `rerank_hybrid` (slides 11 → 13 encadeados) |
+| 13 | Cross-encoder re-ranking | João Marques | `rerank.py` | `rerank_fused` (top 50 do boosted, 0.7 CE + 0.3 BM25), `rerank` (sem fusão), `rerank_fused05`, `rerank_d20`, `rerank_hybrid` (slides 11 → 13), `rerank_synonyms` (slides 2 → 13), `rerank_l12` (modelo maior) |
 | 18 | LLM relevance judgements (avaliação, não é um sistema) | grupo | `llm_judge.py` | — |
 
 ```bash
@@ -56,17 +56,18 @@ cd pipeline && make embed && cd ..   # passagens de ≤180 palavras + vetores ->
 ./solr/startup.sh                    # cria também o core f1_passages (DenseVectorField, HNSW, cosseno)
 .venv/bin/python solr/search.py                 # todos os sistemas (~15 min em CPU: o reranking é lento)
 .venv/bin/python solr/search.py prf prf_docs5   # só alguns
-.venv/bin/python solr/evaluate.py
-.venv/bin/python solr/condensed.py              # rankings até ao top 50 -> results/deep/ (~15 min; não mexe nos qrels)
-.venv/bin/python solr/evaluate.py --qrels human --condensed   # resultados do relatório -> results/condensed/
+.venv/bin/python solr/evaluate.py              # resultados do relatório -> results/
+.venv/bin/python solr/condensed.py              # (opcional) rankings até ao top 50 -> results/deep/ (~15 min)
+.venv/bin/python solr/evaluate.py --condensed   # (opcional) listas condensadas -> results/condensed/
 ```
 
-**Listas condensadas (os números do relatório).** Os nossos julgamentos cobrem sobretudo o que os
-sistemas lexicais devolviam, e um documento por julgar conta como não relevante, por isso o `evaluate.py`
-normal castiga os sistemas novos (o semântico tem só 27 dos 130 documentos do top 10 julgados).
-Com `--condensed` tiram-se de cada ranking (top 50) os documentos que ninguém julgou e avaliam-se os
-primeiros 10 que sobram (Sakai, 2007). Todos os sistemas ficam comparados só em documentos julgados
-por nós. Resultado: o `rerank` é o melhor (MAP 0,65 contra 0,54 do `boosted`, p = 0,048).
+**Pool completo (os números do relatório).** O top 10 de todos os sistemas está julgado (763
+documentos, 285 relevantes), por isso o `evaluate.py` normal já é justo para todos os sistemas e as
+listas condensadas (`--condensed`, Sakai 2007) dão o mesmo top 10. 483 desses documentos (os que só os
+sistemas novos devolviam) foram rotulados pelo Claude com os critérios de `queries.json`, cada um com a
+frase que o justifica, em `qrels/review_pending.csv`, e têm de ser revistos pelo grupo. Resultado: só o
+`synonyms` é significativamente melhor do que o `boosted` (MAP 0,262 contra 0,247, p = 0,049); o
+`rerank_fused` ganha muito em N7 e N8 mas perde nas needs de corridas (0,255, p = 0,79).
 
 - As queries semânticas (e o cross-encoder) usam o campo `q_nl` de cada need (linguagem natural), não o `q`.
 - O cross-encoder (`cross-encoder/ms-marco-MiniLM-L6-v2`) é descarregado na primeira utilização (~90 MB).
@@ -82,27 +83,29 @@ por nós. Resultado: o `rerank` é o melhor (MAP 0,65 contra 0,54 do `boosted`, 
 
 ### Julgamentos com LLM (slide 18)
 
-O pool tem centenas de documentos por julgar. O slide 18 propõe julgá-los com um LLM e **verificar o LLM
-contra pessoas numa amostra**, com o Cohen's κ. Aqui a amostra são todos os documentos que já julgámos à mão.
+O pool tem centenas de documentos que só os sistemas novos devolvem. O slide 18 propõe julgá-los com um
+LLM e **verificar o LLM contra pessoas numa amostra**, com o Cohen's κ. O que foi feito:
+
+1. **Calibração:** o Claude julgou às cegas 52 documentos que nós já tínhamos julgado (4 por need):
+   75% de acordo, κ = 0,51 (`results/llm_agreement.json`, `results/llm_disagreements.csv`). Daí saiu a
+   regra, agora escrita nos critérios, de que um documento de outro tipo nunca é relevante.
+2. **Rótulos:** os 483 documentos do pool que ninguém tinha julgado foram rotulados pelo Claude
+   (`claude-opus-5-5`) com os critérios de `queries.json` (156 relevantes), diretamente nos `qrels/N*.csv`.
+   A justificação de cada rótulo está em **`qrels/review_pending.csv`** (need, id, título, rótulo, razão).
+3. **Revisão:** o grupo tem de rever esses rótulos. Se algum mudar, corrigir o `qrels/N*.csv` e correr
+   `evaluate.py` outra vez.
+
+O `llm_judge.py` também permite fazer isto pela API (os rótulos vão para `qrels/llm.csv`, à parte, e só
+contam onde ninguém julgou):
 
 ```bash
 .venv/bin/pip install anthropic
 ant auth login        # ou: export ANTHROPIC_API_KEY=...
 .venv/bin/python solr/llm_judge.py --dry-run    # quantos pedidos e o tamanho aproximado, sem chamar a API
-.venv/bin/python solr/llm_judge.py --limit 20   # experimentar com 20
-.venv/bin/python solr/llm_judge.py              # julgar o resto (pode ser interrompido e retomado)
-.venv/bin/python solr/llm_judge.py sample 4     # 4 documentos por need, só julgados pelo LLM, para julgarmos à mão
-.venv/bin/python solr/evaluate.py               # usa o nosso julgamento quando existe, senão o do LLM, e mostra o κ
+.venv/bin/python solr/llm_judge.py              # julgar o que falta (pode ser interrompido e retomado)
+.venv/bin/python solr/llm_judge.py agreement    # κ entre nós e o LLM
+.venv/bin/python solr/evaluate.py --qrels human # avalia só com os qrels/N*.csv, sem o qrels/llm.csv
 ```
-
-- O LLM (Claude, `claude-opus-5-5`) recebe a necessidade, os **mesmos critérios** que nós seguimos
-  (`relevant` e `not_relevant` de cada need em `queries.json`) e o texto **completo** do documento.
-- As respostas ficam em `qrels/llm.csv`, com uma frase de justificação. **Nunca substituem** os nossos julgamentos
-  nos `qrels/N*.csv`: o `evaluate.py` usa o nosso quando existe e o do LLM só onde ninguém julgou.
-- `evaluate.py --qrels human` avalia só com os nossos julgamentos (para comparar); `--qrels llm` só com os do LLM.
-- `results/llm_agreement.json` tem o κ global e por need; `results/llm_disagreements.csv` lista os casos em que
-  discordamos, com a justificação do LLM (bons exemplos para a discussão do relatório).
-- O uso do LLM para julgar tem de ser declarado no anexo de IA generativa do relatório.
 
 ### Voltar a ligar a app de pesquisa
 
@@ -392,8 +395,8 @@ Uma corrida à chuva ganha pelo favorito não conta.
 Se o excerto não chegar para decidir, ver o documento completo na interface
 (`q=id:race_1996_06`, `fl=*`) ou na Wikipedia.
 
-> Os julgamentos dos `qrels/N*.csv` são feitos por nós. Os do LLM ficam à parte, em `qrels/llm.csv`
-> (ver "Julgamentos com LLM"), e só são usados onde nenhum de nós julgou.
+> Os `qrels/N*.csv` têm os nossos julgamentos e os 483 rótulos propostos pelo Claude para o resto do
+> pool, listados com a justificação em `qrels/review_pending.csv` (ver "Julgamentos com LLM").
 
 ### `evaluate.py` — calcula as métricas
 

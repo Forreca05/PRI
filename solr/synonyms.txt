@@ -25,7 +25,8 @@ safety car, pace car, neutralised, neutralized
 rain, wet, downpour, shower, showers, drizzle, damp, rainfall
 surprise, surprising, shock, upset, unexpected, unexpectedly, stunning
 first win, maiden win, first victory, maiden victory
-won, victory, win, triumph
+win, victory, triumph
+won, triumphed
 # Rules and penalties
 disqualified, disqualification, excluded, exclusion, stripped
 illegal, irregular, infringement, breach, underweight

@@ -169,7 +169,7 @@ async function fetchResults(state, system, page) {
   return data;
 }
 
-// The explanation of the selected system: its pipeline, who explored it, and what it does.
+// The explanation of the selected system: its pipeline and what it does.
 function renderPipelineNote() {
   pipelineNote.replaceChildren();
   const family = familyOf(systemSelect.value);
@@ -178,7 +178,6 @@ function renderPipelineNote() {
   const top = document.createElement("div");
   top.className = "pipeline-top";
   addText(top, "span", family.pipeline, "pipeline-name");
-  if (family.author) addText(top, "span", `Explored by ${family.author}`, "author");
   pipelineNote.append(top);
   addText(pipelineNote, "p", family.description);
   if (compareBox.checked) {
@@ -246,6 +245,15 @@ function renderHeading(data, page, system) {
   addText(heading, "strong", data.total.toLocaleString());
   heading.append(" results");
   if (isNeural(system)) heading.append(` · the top ${data.ranked} of ${SYSTEMS[system].label}`);
+  heading.append(needNote(data));
+}
+
+// A query of one of the information needs is searched as in the evaluation; say whether the filters match it
+function needNote(data) {
+  if (!data.need) return "";
+  if (data.as_evaluated) return ` · ${data.need}, searched as in the evaluation`;
+  const type = data.evaluated_type === "all" ? "all types" : TYPE_LABELS[data.evaluated_type].toLowerCase();
+  return ` · ${data.need}: the evaluation of this setup searched ${type}, with no season filter`;
 }
 
 function renderSingle(data, page, system) {
@@ -276,6 +284,7 @@ function renderComparison(runs) {
   heading.append("Top 10 of each setup · ");
   addText(heading, "strong", String(shared.length));
   heading.append(shared.length === 1 ? " document in every list" : " documents in every list");
+  if (runs[0].data.need) heading.append(` · ${runs[0].data.need}, each setup with the query it was evaluated with`);
   resultsElement.className = "results compare";
   resultsElement.style.setProperty("--columns", String(runs.length));
   runs.forEach(({ system, data }) => {
