@@ -46,7 +46,8 @@ def search(params: dict, need: dict, rows: int = TOP) -> list:
     params = dict(params)
     filter_type = params.pop('filter_type', True)  # the baselines search the whole collection
     core = params.pop('core', 'f1')  # the schemaless baseline has its own core
-    query = [*params.items(), ('q', need['q']), ('fl', 'id,title,score'),
+    extra = need.get('extra_params', [])
+    query = [*params.items(), *extra, ('q', need['q']), ('fl', 'id,title,score'),
              ('rows', rows), ('hl', 'true'), ('hl.fl', SNIPPET_FIELDS), ('hl.snippets', 2),
              ('hl.fragsize', 160), ('hl.method', 'unified')]
     if filter_type and need.get('type'):
@@ -71,9 +72,18 @@ def expand_query(systems: dict, name: str, need: dict) -> tuple:
     params = systems[name]
     if params['mode'] == 'synonyms':
         return synonyms.expand(need['q'], params.get('weight', 0.5))
+    base_params = systems[params['base']]
+    doc_type = need.get('type') if base_params.get('filter_type', True) else None
     feedback = run(systems, params['base'], need, params.get('docs', 10))  # first pass, assumed relevant
-    query, added = prf.expand(need['q'], [doc['id'] for doc in feedback], terms=params.get('terms', 10),
-                              min_docs=params.get('min_docs', 3), weight=params.get('weight', 0.5))
+    query, added = prf.expand(
+        need['q'], feedback, terms=params.get('terms', 10),
+        min_docs=params.get('min_docs', 3), weight=params.get('weight', 0.5),
+        doc_type=doc_type, type_idf=params.get('type_idf', True), max_df=params.get('max_df', 0.35),
+        exclude_entities=params.get('exclude_entities', True),
+        score_weighted=params.get('score_weighted', True),
+        field_weighted=params.get('field_weighted', True),
+        rm3_norm=params.get('rm3_norm', True),
+    )
     return query, [f'{term}^{boost}' for term, boost in added]
 
 
@@ -98,7 +108,11 @@ def run(systems: dict, name: str, need: dict, rows: int = TOP) -> list:
         query, added = expand_query(systems, name, need)
         if 'id' in need:
             EXPANSIONS.setdefault(name, {})[need['id']] = added
-        return search(systems[params['base']], {**need, 'q': query}, rows)
+        base = dict(systems[params['base']])
+        if mode == 'prf' and params.get('isolate_pf2', True) and added:
+            base, query, extra = prf.isolated_query(base, need['q'], added)
+            return search(base, {**need, 'q': query, 'extra_params': extra}, rows)
+        return search(base, {**need, 'q': query}, rows)
     return search(params, need, rows)
 
 

@@ -18,7 +18,7 @@ O número do slide aparece em quatro sítios, sempre o mesmo:
 |---|---|---|---|---|
 | 1 | BM25 baseline | (referência) | `boosted`, `simple`, `schemaless` | — é a referência |
 | 2 | Query reformulation | Emilie | `synonyms`, `synonyms_full` | a query é reescrita com sinónimos **antes** do BM25 |
-| 3 | Pseudo-relevance feedback | José | `prf`, `prf_docs5`, `prf_terms20` | duas pesquisas BM25; a segunda usa palavras dos 10 primeiros resultados da primeira |
+| 3 | Pseudo-relevance feedback | José | `prf`, `prf_docs5`, `prf_terms20`, `prf_raw` | duas pesquisas BM25; a segunda usa termos RM3 dos 10 primeiros resultados (com filtragem de entidades/tipo e isolamento do `pf2`) |
 | 7 + 8 | Dense retrieval + multi-vector documents | João Ferreira | `semantic*` | **não usa BM25**: compara vetores (significado) em vez de palavras |
 | 11 | Hybrid retrieval | João Ferreira | `hybrid`, `hybrid_summary` | junta a lista do BM25 e a lista densa (RRF) |
 | 13 | Cross-encoder re-ranking | João Marques | `rerank`, `rerank_d20`, `rerank_hybrid` | reordena o top 50 com um modelo que lê query e passagem juntas |
@@ -69,22 +69,21 @@ apanhar documentos que dizem *shunt* em vez de *crash*."
 ## Slide 3 — Pseudo-relevance feedback (José)
 
 ```
-Query → BM25 (first pass) → Top-10 (assumed relevant) → Expanded query (query + top terms) → BM25 (second pass) → Ranked list
+Query → BM25 (first pass) → Top-10 (weighted by BM25 + sections) → Filter (entities + type IDF + max_df) → RM3 expansion (isolated pf2) → BM25 (second pass) → Ranked list
 ```
 
 | Caixa do slide | No nosso projeto |
 |---|---|
 | BM25 first pass | `run(base, docs=10)` em `expand_query()` (`solr/search.py`) |
-| Top-10 assumed relevant | os 10 primeiros do `boosted` |
-| Expanded query (top terms, RM3) | `prf.expansion_terms()`: termos frequentes nesses 10 documentos e raros na coleção (tf·idf), presentes em pelo menos 3 deles; entram com peso até 0.5. É uma versão simplificada do RM3 (o RM3 pesa cada documento pelo seu score; nós pesamos todos igual) |
-| BM25 second pass | `search(boosted, query expandida)` |
+| Top-K assumed relevant | os 10 primeiros do `boosted`, ponderados pelo score BM25 normalizado e pelos pesos de secção (`summary` ×3, secções principais ×2) |
+| Domain & IDF filtering | `prf.expansion_terms()` em `solr/prf.py`: analisa tokens via `f1_text`, remove nomes estruturados (pilotos, equipas, circuitos, países, meses), calcula $\text{IDF}_\tau$ dentro do `type` pedido e descarta termos em > 35% dos documentos desse tipo |
+| Expanded query (RM3, isolated `pf2`) | top-10 termos normalizados em soma RM3 ($\sum \beta_i = 0.5$); `prf.isolated_query()` separa $q_0$ (com `pf2`/`ps2`) da expansão (`pf2=''`) para não diluir queries de frases |
+| BM25 second pass | `search(boosted, query isolada expandida)` |
 
-Variantes: 5 documentos de feedback em vez de 10 (`prf_docs5`) e 20 termos em vez de 10 (`prf_terms20`).
-Os termos acrescentados a cada need estão em `solr/results/expansions/prf.json`, e a webapp mostra-os.
+Variantes: 5 documentos de feedback em vez de 10 (`prf_docs5`, mínimo 2 docs), 20 termos em vez de 10 (`prf_terms20`) e a ablação sem filtros nem normalização RM3 (`prf_raw`).
+Os termos acrescentados a cada need estão em `solr/results/expansions/prf*.json`, e a webapp mostra-os.
 
-**Para dizer:** "Assumimos que os 10 primeiros resultados são relevantes, tiramos deles as palavras
-mais características e pesquisamos outra vez com elas. O risco é o *query drift*: se os primeiros
-resultados forem maus, as palavras novas também são."
+**Para dizer:** "Assumimos que os 10 primeiros resultados são relevantes, filtramos nomes próprios do domínio e termos banais dentro do mesmo tipo de documento, ponderamos os candidatos ao estilo RM3 por score BM25 e por secção, e isolamos o `pf2` na segunda pesquisa para não estragar queries de frase."
 
 ## Slides 7 + 8 — Dense retrieval com multi-vector documents (João Ferreira)
 
