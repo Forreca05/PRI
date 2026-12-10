@@ -15,8 +15,6 @@
 \acmISBN{}
 
 
-% Marks text that still depends on results or decisions; remove before submitting
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 \newcommand{\needheading}[1]{\par\medskip\noindent\textbf{#1}\par\nopagebreak\smallskip}
 \begin{document}
 
@@ -490,8 +488,7 @@ between documents are kept as lists of identifiers, as described in
 Section~\ref{sec:model}.
 
 Not all fields should be searched in the same way. A race report is free text,
-a driver's name must not be altered, and a season is
-defined as a number. We therefore
+a driver's name must not be altered, and a season is a number. We therefore
 grouped the fields of the schema into the five kinds shown in
 Table~\ref{tab:schema}, each with its own Solr field type. Narrative text uses
 a type we defined, \texttt{f1\_text}, with the full analysis described in
@@ -535,15 +532,15 @@ text goes through the following steps:
 \begin{enumerate}[label=\arabic*.]
   \item \textbf{Tokenization} splits the text at spaces and punctuation.
   \item \textbf{Possessive removal} turns ``Senna's'' into ``Senna''.
-  \item \textbf{Accent folding} adds a version without accents (e.g: ``Raikkonen'' also finds ``Räikkönen'').
+  \item \textbf{Accent folding} adds a version without accents (e.g., ``Raikkonen'' also finds ``Räikkönen'').
   \item \textbf{Lowercasing} makes searches independent of case.
   \item \textbf{Stop word removal} discards the 35 words of Solr's English
-  list (e.g:``the'' or ``in''), which carry little meaning and make up
+  list (e.g., ``the'' or ``in''), which carry little meaning and make up
   29\% of the tokens of the text fields. This list is much shorter than the
   one used in Section~\ref{sec:characterization}, so words such as ``his'' or
   ``after'' are kept.
   \item \textbf{Stemming} reduces words to a common root with the Porter
-  algorithm, (e.g: ``crashed'' and ``crashing'' match each other).
+  algorithm (e.g., ``crashed'' and ``crashing'' match each other).
 \end{enumerate}
 
 As an example, our analyzer reduces the sentence \textit{``Räikkönen's crashing in the rain''} to the terms \textit{raikkonen}, \textit{räikkönen}, \textit{crash}
@@ -1182,6 +1179,17 @@ on a CPU.
 % =====================================================================
 \section{EXTENDED EVALUATION}
 \label{sec:extended}
+\textbf{Information needs.} The thirteen needs, their criteria and their
+keyword queries are those of Section~\ref{sec:evaluation}, so that the new
+setups are compared with the lexical ones on the same ground. Two things were
+added: a natural-language formulation of each need
+(Appendix~\ref{sec:nlqueries}), used by the neural setups, and the rule that
+a document of a type other than the one the need asks for is never relevant
+(Appendix~\ref{sec:criteria}), which we had always followed but had not
+written down until the calibration described below showed it. The relevance
+of the first ten documents of each main setup is listed in
+Appendix~\ref{sec:assessments}.
+
 \textbf{Pool.} The judgements of Section~\ref{sec:evaluation} cover only the
 documents that the three lexical setups placed in their top 10. A new setup
 would be penalized for every relevant document that only it retrieves, since
@@ -1353,7 +1361,20 @@ already finds the relevant documents of the lexical top 50, and neither form
 of query expansion was incorporated, as neither improves the boosted setup
 significantly. The price is latency: on a CPU, re-ranking 50 documents takes
 about ten seconds per query, so re-ranking only the top 20 (MAP 0.63) is the
-alternative when speed matters.
+alternative when speed matters. In summary, the final system has:
+\begin{itemize}
+  \item \textbf{Index:} the schema of Section~\ref{sec:indexing}, with the
+  analysis of Section~\ref{sec:analysis} for narrative text, and a passage
+  core with 22\,592 vectors of 384 dimensions;
+  \item \textbf{First stage:} eDisMax with the keyword query, the field
+  weights of Table~\ref{tab:weights}, the word-pair bonus and the filter by
+  type;
+  \item \textbf{Second stage:} the passages of the 50 best documents scored by
+  the cross-encoder against the natural-language query, each document taking
+  the score of its best passage;
+  \item \textbf{Results:} a MAP of 0.65, a P@10 of 0.72 and an nDCG@10 of 0.83
+  on the thirteen needs, in about ten seconds per query on a CPU.
+\end{itemize}
 
 \textbf{Web application.} The web application of Section~\ref{sec:demo}
 now offers every setup of Table~\ref{tab:allresults}, grouped by pipeline
@@ -1484,7 +1505,8 @@ boosted setup also applies the filter \texttt{fq=type:<type>} and the field
 weights of Table~\ref{tab:weights}; the baseline searches every document in
 the \texttt{all\_text} field, and the schemaless setup searches the title and
 the ten text sections of an index without our schema. Results are sorted by score, and the top 10 are
-judged.
+judged. In every need, a document of a type other than the one in the Type
+column is never relevant.
 
 {\small
 \renewcommand{\arraystretch}{1.15}
@@ -1585,6 +1607,38 @@ the queries of Appendix~\ref{sec:criteria}.
   N11 & Teams that were renamed or taken over by another company \\
   N12 & Circuits whose layout was changed after a serious or fatal accident \\
   N13 & Circuits that drivers boycotted or considered too dangerous to race on \\
+  \bottomrule
+\end{longtable}
+}
+
+\section{Relevance Assessments}
+\label{sec:assessments}
+Relevance of the first ten documents of the main setup of each pipeline, in
+rank order, with condensed lists (Section~\ref{sec:extended}): R is a
+document we judged relevant and N one we judged not relevant. A string
+shorter than ten means that fewer judged documents were found in the first 50
+results of the setup. The assessments of every setup and variant are in the
+file \texttt{judgements.csv} of the project.
+
+{\small
+\begin{longtable}{lcccccc}
+  \toprule
+  Need & Boosted & Thesaurus (0.5) & PRF & Semantic & Hybrid (summary) & Re-rank (top 50) \\
+  \midrule
+  \endhead
+  N1 & \texttt{RRNRRRNRRN} & \texttt{RRNNRRRRRN} & \texttt{RNRRRRRNRN} & \texttt{RNNNR} & \texttt{RNRRRRRNRN} & \texttt{NRRRNRNRNR} \\
+  N2 & \texttt{NRRRNNNRNN} & \texttt{NRNNNRRNNN} & \texttt{RNNNNNRNRN} & \texttt{NNNR} & \texttt{NRRNNRRNNN} & \texttt{RNNNNNRRRN} \\
+  N3 & \texttt{NRRRRRNNNR} & \texttt{NRRRRRRNNN} & \texttt{NRRRRNRNNR} & \texttt{RNRRRR} & \texttt{NRRRNRRRNN} & \texttt{RRNNRRRRRN} \\
+  N4 & \texttt{RRRRNNRRRN} & \texttt{RRRNNRRRRR} & \texttt{RRNRRRRR} & \texttt{R} & \texttt{RRRRRNNRRN} & \texttt{RRRRNRNRRR} \\
+  N5 & \texttt{RNRRRRRRRR} & \texttt{RRNRRRRRRR} & \texttt{RNRRRRRRRR} & \texttt{RR} & \texttt{RRRNRRRRRR} & \texttt{RRRRRRRRRR} \\
+  N6 & \texttt{RRNRRRRRRR} & \texttt{RRNRRRRRRR} & \texttt{RRNRRRRRRN} & \texttt{RRNR} & \texttt{RRNRRRRRRR} & \texttt{RRNRNRRRRR} \\
+  N7 & \texttt{NRRNNRNRRR} & \texttt{NRNRNRNRRR} & \texttt{NRNNRRRRNR} & \texttt{RR} & \texttt{NRRRRRNNRN} & \texttt{RRRRRNRRNN} \\
+  N8 & \texttt{RNNRNRNRRR} & \texttt{RRRRRNNRRR} & \texttt{RNNRNRRRNR} & \texttt{RRRRR} & \texttt{RRRRRRNNR} & \texttt{RRRRRRRNRR} \\
+  N9 & \texttt{RRRNNNNRRR} & \texttt{RRRNNRNRRN} & \texttt{RNRNRRNNNR} & \texttt{RRRRNNNRRN} & \texttt{RNRRRNRRNN} & \texttt{RRRNRRNRNN} \\
+  N10 & \texttt{NRRNRNRNNR} & \texttt{NRRNRRNRNN} & \texttt{NRRRRNRNNN} & \texttt{RNNNNRRR} & \texttt{NRRRNNNRRN} & \texttt{NRRRRNRNNN} \\
+  N11 & \texttt{RRRRRNRRRR} & \texttt{RRRRRRNRRR} & \texttt{RRRRRNRRRR} & \texttt{RRRRRRRRRR} & \texttt{RRRRRRRRRR} & \texttt{RRRRRRRRRR} \\
+  N12 & \texttt{NRRNRNNNRR} & \texttt{NRRRRNNNNR} & \texttt{RNRNRNRNNR} & \texttt{RNRNNRNRRN} & \texttt{NNNRRNRRRR} & \texttt{NRRRNNNRRR} \\
+  N13 & \texttt{RNRRNRNRRR} & \texttt{RRRNNRRRNR} & \texttt{RRNRNRRNRR} & \texttt{NRRRRRR} & \texttt{RRNRRRNRRN} & \texttt{RRNRNRRRNR} \\
   \bottomrule
 \end{longtable}
 }
