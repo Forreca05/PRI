@@ -960,359 +960,312 @@ without being relevant.
 The weakest needs of Section~\ref{sec:evaluation} have the same cause: the
 documents express the idea of the need with words that are not in the query.
 A biography says that a driver ``was back in the car three races later'', not
-that he ``returned after a serious injury''. Semantic retrieval addresses this
-by representing queries and texts as dense vectors, or embeddings, computed by
-a neural model so that texts with a similar meaning have similar vectors,
-even when they use different words. A document is then retrieved because its vector is close
-to the vector of the query, not because they share terms. We follow three
-standard pipelines: dense retrieval with a bi-encoder, multi-vector
-documents (one vector per passage, grouped by document) and hybrid retrieval,
-which fuses the dense and the lexical rankings.
+that he ``returned after a serious injury''. Semantic retrieval represents
+queries and texts as dense vectors, or embeddings, computed by a neural model
+so that texts with a similar meaning have similar vectors, even when they use
+different words. We follow three standard pipelines: dense retrieval with a
+bi-encoder, multi-vector documents (one vector per passage, grouped by
+document) and hybrid retrieval, which fuses the dense and the lexical rankings.
 
-\textbf{Model.} We use \texttt{all-MiniLM-L6-v2}, a Sentence-BERT
-model~\cite{sbert} distilled from a larger transformer~\cite{minilm}. It maps a
-text to a vector of 384 dimensions, runs on a CPU, and was trained on more than
-one billion pairs of questions and answers, which matches our use: a short
-description of a need against a passage that answers it. The vectors are
-normalized, so their similarity is the cosine of the angle between them.
-
-\textbf{Passages.} The model reads at most 256 word pieces, about 200 words,
-and ignores the rest of the input. The median document has 842 words and the
-longest more than 14\,000, so a single vector per document would represent only
-its first paragraphs, which are often the least specific. We therefore split
+We use \texttt{all-MiniLM-L6-v2}, a Sentence-BERT model~\cite{sbert} distilled
+from a larger transformer~\cite{minilm}, which maps a text to a normalized
+vector of 384 dimensions, runs on a CPU, and was trained on more than one
+billion pairs of questions and answers, as in our use: a short description of
+a need against a passage that answers it. The model reads at most 256 word
+pieces, about 200 words, while the median document has 842, so a single vector
+per document would represent only its first paragraphs. We therefore split
 each text section at paragraph boundaries into passages of at most 180 words,
-cutting longer paragraphs at the end of a sentence, and compute one vector per
-passage. Every passage starts with the title of its document, so that a
-passage such as ``He returned in 1977'' keeps the name of the entity it is
-about. The collection gives 22\,592 passages, 11 per document on
-average, which are indexed in a separate Solr core together with the
-identifier of their document, its type and the name of their section.
+cutting longer paragraphs at the end of a sentence, and start every passage
+with the title of its document, so that ``He returned in 1977'' keeps the name
+of its entity. The 22\,592 passages, 11 per document on average, are indexed
+in a separate Solr core with the identifier, type and section of their
+document.
 
-\textbf{Indexing and search.} Solr stores the vectors in a field of type
-\texttt{DenseVectorField}~\cite{solrvector} and indexes them in an HNSW
-graph~\cite{hnsw}, which finds the nearest vectors to a query without comparing
-it with every passage. Since the keyword queries of
-Section~\ref{sec:evaluation} are lists of terms and phrases tuned by hand, we
-wrote for each need a query in natural language, such as \textit{``Drivers who
-came back to racing after recovering from a serious injury''} for N7
-(Appendix~\ref{sec:nlqueries}). The query is encoded with the same model and
-sent to Solr as \texttt{\{!knn f=vector topK=300\}}, together with the filter
-by document type used by the boosted setup. Solr applies this filter before the
-search, so the 300 nearest passages are all of the requested type. Each
-document is then scored by its best passage (max), because a long biography is
-relevant to N7 if one of its paragraphs describes the injury and the return,
-even if the others do not. The alternative is to sum the scores of its best
-passages, which rewards documents that discuss the need in several places;
-both are compared in Section~\ref{sec:extended}.
+Solr stores the vectors in a vector field~\cite{solrvector} and indexes them
+in an HNSW graph~\cite{hnsw}, which finds the nearest vectors without comparing
+the query with every passage. Since the keyword queries are lists of terms
+tuned by hand, we wrote for each need a query in natural language, such as
+\textit{``Drivers who came back to racing after recovering from a serious
+injury''} for N7 (Appendix~\ref{sec:nlqueries}). Solr returns the 300 passages
+closest to it, all of the type of the need, since the filter of the boosted
+setup is applied before the search, and each document is scored by its best
+passage (max), because a biography is relevant to N7 if one of its paragraphs
+describes the injury and the return.
 
-\textbf{Setups.} We compare two semantic setups and one hybrid setup with the
-lexical setups of Section~\ref{sec:setups}:
-\begin{itemize}
-  \item \textbf{Semantic (summary)} searches only the passages of the
-  summary, which is the approach used when a whole document is represented by
-  a single vector of its opening paragraphs;
-  \item \textbf{Semantic} searches the passages of all sections;
-  \item \textbf{Hybrid} merges the top 100 documents of the boosted and
-  semantic setups with Reciprocal Rank Fusion~\cite{rrf}, which gives each
-  document the score $\sum_{s} 1/(60 + r_s(d))$, where $r_s(d)$ is its rank in
-  setup $s$. RRF uses only the ranks, so it does not need the BM25 and cosine
-  scores, which have different scales, to be normalized.
-\end{itemize}
-We expect semantic retrieval to help in needs such as N2 and N7, where the
-same idea is written in many ways, and to lose in needs that depend on exact
-names, such as \textit{Le Mans} in N8, where the hybrid setup should keep the
-advantage of the lexical ranking. Section~\ref{sec:extended} confirms only
-part of this expectation: alone, the semantic setup is above the boosted one
-in N8, N9, N11 and N12 (an AP of 0.43 against 0.27 in N9), and all ten of its
-first results are relevant in N8 and N11, but it is far below the
-boosted setup in the race needs (an AP of 0.06 against 0.20 in N2), where
-hundreds of race reports describe rain, crashes and pit stops with similar
-words and relevance is decided by one detail. The hybrid setup recovers part
-of the lexical results in those needs and keeps the semantic ones in N7, N8
-and N9.
+The semantic setup searches the passages of all sections, and the semantic
+(summary) setup only those of the summary, which is what a single vector of
+the opening paragraphs of each document would give. The hybrid setup merges
+the top 100 documents of the boosted and semantic setups with Reciprocal Rank
+Fusion~\cite{rrf}, which gives each document the score
+$\sum_{s} 1/(60 + r_s(d))$, where $r_s(d)$ is its rank in setup $s$, so the
+BM25 and cosine scores, which have different scales, need no normalization.
+
+We expected semantic retrieval to help in needs written in many ways, such as
+N2 and N7, and to lose where exact names matter, such as \textit{Le Mans} in
+N8, but Section~\ref{sec:extended} contradicts most of this. Alone, the
+semantic setup is worse than the boosted one in N2 and N7 and best in N8,
+where all ten of its first results are relevant (AP 0.22 against 0.08), and
+also better in N9, N11 and N12, but far below in the race needs other than N3
+(0.06 against 0.20 in N2), where hundreds of reports describe rain, crashes
+and pit stops with similar words. The hybrid setup recovers part of the
+lexical results there and is better than both in N3 and N7 (0.24 against 0.15
+and 0.09 in N7), since each ranking brings relevant documents that the other
+misses.
 
 % =====================================================================
 \section{INDIVIDUAL EXPLORATIONS}
 \label{sec:individual}
-Each member of the group explored one approach: semantic and hybrid
-retrieval (Section~\ref{sec:semantic}) and the three approaches of this
-section. Each follows one of the standard retrieval pipelines, chosen to
-address a limitation observed in Section~\ref{sec:evaluation}.
-Table~\ref{tab:explorations} lists them, from the simplest change to
-the lexical search, rewriting the query, to the most expensive one, a neural
-model that reads the query and each document together. Semantic and hybrid
-retrieval are described in Section~\ref{sec:semantic}; the three others below.
-All of them are evaluated in the same way: each is compared with the boosted
-setup on the thirteen needs, with the same filter by type and the same
-judgements (Section~\ref{sec:extended}), and some of its components are varied
-or removed to see which of them matter. They are independent experiments, and the
-results decide which of them enter the final system
-(Section~\ref{sec:finalsystem}).
+Each member of the group explored one approach: semantic and hybrid retrieval
+(Section~\ref{sec:semantic}) and the three below, each a standard retrieval
+pipeline chosen to address a limitation observed in
+Section~\ref{sec:evaluation} (Table~\ref{tab:explorations}) and compared with
+the boosted setup on the same needs and judgements (Section~\ref{sec:extended}),
+with some of its components varied or removed.
 
 \begin{table}[ht]
-  \small
+  \footnotesize
   \setlength{\tabcolsep}{3pt}
-  \begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{4.9cm}}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.3cm}@{}}
     \toprule
-    Pipeline & Setups (component varied) \\
+    Pipeline & Limitation it addresses & Components varied \\
     \midrule
-    Query reformulation with a thesaurus & synonyms (weight of the synonyms: 0.5, 1; weight shared among synonyms: yes, no) \\
-    Pseudo-relevance feedback & prf (feedback documents: 10, 5; added terms: 10, 20; term filters and weighting: on, off) \\
-    Dense retrieval, multi-vector documents & semantic (passages: summary, all; score: max, sum of 3, mean; query: natural language, keywords) \\
-    Hybrid retrieval & hybrid (dense part: all passages, summary) \\
-    Cross-encoder re-ranking & rerank (fusion with BM25: 0.7, 0.5, none; depth: 50, 20; first stage: boosted, hybrid, thesaurus; model: 6, 12 layers) \\
-    \midrule
-    LLM relevance judgements & labels for the documents only the new setups retrieve (Section~\ref{sec:extended}) \\
+    Query reformulation with a thesaurus &
+    Other wordings of the need (N4, N10) &
+    Synonym weight (0.5, 1); rules (on, off) \\
+    Pseudo-relevance feedback &
+    Relevant documents without the query words (N7) &
+    Feedback documents (10, 5); terms (10, 20); filters (on, off) \\
+    Semantic retrieval with multi-vector documents &
+    The same idea in other words (N2, N7) &
+    Passages (all, summary); score (max, sum of 3, mean); query (natural
+    language, keywords) \\
+    Hybrid retrieval &
+    Exact names lost by semantic retrieval (N8) &
+    Semantic passages (all, summary) \\
+    Cross-encoder re-ranking &
+    Words of the need without its relation (N3, N8, N12) &
+    Weight (0.7, 0.5, 1); depth (50, 20); first stage (boosted, hybrid,
+    thesaurus); layers (6, 12) \\
     \bottomrule
   \end{tabular}
-  \caption{Retrieval pipelines explored and their setups}
+  \caption{Pipelines explored, the limitation of
+  Section~\ref{sec:evaluation} each one addresses, and the components varied
+  (the first value is that of the main setup)}
   \label{tab:explorations}
 \end{table}
 
 \subsection{Query Reformulation with a Domain Thesaurus}
 \label{sec:synonyms}
-\textbf{Question.} Does knowledge of how Formula One is written about add
-vocabulary that the hand-written queries miss, and is it more reliable than
-the terms learned by pseudo-relevance feedback? \textbf{Motivation.} The
-queries of N4 and N10 had to list every spelling and synonym of the same idea
-(\textit{teammate} and \textit{team-mate}, \textit{banned},
+The queries of N4 and N10 had to list every spelling and synonym of the same
+idea (\textit{teammate} and \textit{team-mate}, \textit{banned},
 \textit{outlawed} and \textit{prohibited}), and they still miss others, such
-as \textit{shunt} for a crash or \textit{administration} for a bankrupt team.
-\textbf{Approach.} We wrote a thesaurus of 37 groups of equivalent expressions
+as \textit{shunt} for a crash in N4 or \textit{pioneered} for an innovation
+in N10. We test whether a thesaurus of the domain adds this vocabulary more
+reliably than pseudo-relevance feedback (Section~\ref{sec:prf}).
+
+We wrote a thesaurus of 38 groups of equivalent expressions
 of the domain (incidents, penalties, race events, business, circuits), in the
 format of Solr's synonym files, and expand each keyword query with it at query
-time, as Solr's \texttt{SynonymGraphFilter} does: a term or phrase of the query
+time, as Solr's synonym filter does: a term or phrase of the query
 that belongs to a group brings the other members of the group, and inside a
-phrase each word is replaced by its synonyms, one at a time, keeping the slop
-(\textit{``collided with his teammate''$\sim$4} also gives
+phrase each word is replaced by its synonyms, one at a time, keeping the
+number of extra words the phrase allows (\textit{``collided with his teammate''$\sim$4} also gives
 \textit{``crashed with his teammate''$\sim$4}). The added expressions have a
 boost of 0.5, so the words chosen for the need still count more. Two rules
 keep the expansion from outweighing the query. A synonym that the stemmer
-reduces to a term already in the query is skipped, since it adds no new
+reduces to a term already in the query, or already added, is skipped, since it adds no new
 vocabulary but doubles the weight of that term (\textit{surprising} for
 \textit{surprise}, \textit{showers} for \textit{shower}). And the $n$ synonyms
 of one expression share its weight, each with a boost of $0.5/\sqrt{n}$, so
 that a word with many synonyms is not expanded more than a word with few: the
 five synonyms of \textit{rain} get 0.22 each.
-\textbf{Variants.} The same expansion with a boost of 1, where synonyms count
-as much as the original words, and the first version of the expansion,
-without either rule.
-\textbf{Results.} With a weight of 0.5 the MAP goes from 0.25 to 0.26 and
-nDCG@10 from 0.66 to 0.70, better than the boosted setup in eight needs and
-worse in one ($p = 0.049$), the only significant improvement of all the setups
-we tried. The largest gain is in N8 (an nDCG@10 of 0.59 to 0.86), where the
-full names \textit{``24 Hours of Le Mans''} and \textit{``Indianapolis 500''}
-and the synonyms of \textit{won} favor biographies that describe a result
-over those that only mention the race. A weight of 1 (MAP 0.25) and the
-version without the two rules (0.24) are no better than the boosted setup:
-without them, the six synonyms of \textit{rain} together weighed three times
-as much as the word itself, and the AP of N2 fell from 0.20 to 0.04, since
-\textit{shower} and \textit{damp} appear in almost every race report.
-\textbf{Conclusion.} A thesaurus helps when the need is named in different
-ways, provided that the synonyms count less than the words of the query. The
-gain is small because our queries already listed the variants of their key
-words.
+
+With a weight of 0.5, the MAP goes from 0.25 to 0.26 and the nDCG@10 from 0.66 to
+0.70, better than the boosted setup in eight needs and worse in one
+($p = 0.049$), the only significant improvement of all the setups we tried.
+The largest gain is in N8 (an nDCG@10 of 0.59 to 0.86), where the full names
+\textit{``24 Hours of Le Mans''} and \textit{``Indianapolis 500''} and the
+synonyms of \textit{won} favor biographies that describe a result over those
+that only mention the race.
+
+Two variants test the choices above: the same expansion with a boost of 1,
+where synonyms count as much as the original words, and the first version of
+the expansion, without either rule. Neither is better than the boosted setup
+(MAP 0.25 and 0.24). Without the rules, the six synonyms of \textit{rain}
+together weighed three times as much as the word itself, and the AP of N2 fell
+from 0.20 to 0.04: the words for rain outweighed those for a surprising
+result, so wet races won by the favorite, such as the 2013 Malaysian Grand
+Prix, entered the top 10. A thesaurus therefore helps when the need is named
+in different ways, provided that the synonyms count less than the words of the
+query. The gain is small because our queries already listed the variants of
+their key words.
 
 \subsection{Pseudo-Relevance Feedback}
 \label{sec:prf}
-\textbf{Question.} Does expanding the query with terms of the first results
-find relevant documents that the original query misses? \textbf{Motivation.}
 In N7, neither Niki Lauda nor Felipe Massa appears in the top 10 of any
-lexical setup, although both are relevant: their biographies describe the
-accident and the return with words that are not in our query.
-\textbf{Approach.} The top 10 documents of the boosted setup are assumed to
-be relevant. Their text is analyzed by Solr with the analyzer of the text
-fields, so the candidate terms are stems, as in the index. A candidate must
-appear in at least three of the ten documents and must not already be in the
-query. Our first version, which kept every such term, added the names of the
-entities of the first results instead of words of the need: names of drivers
-for N4 (\textit{hunt}, \textit{schumacher}, \textit{coulthard}), of teams for
-N10 (\textit{mercedes}, \textit{alfa}, \textit{brawn}), and \textit{hours}
-and \textit{mans} for N7, whose first results include endurance drivers. Three
-filters remove them: terms that are names of drivers, teams, places,
+lexical setup, although their biographies describe the accident and the
+return, with other words. Pseudo-relevance feedback tries to reach such
+documents by expanding the query with terms of its first results. The top 10
+documents of the boosted setup are assumed to be relevant and analyzed by Solr
+with the analyzer of the text fields, so the candidate terms are stems, which
+must appear in at least three of the ten documents and not already be in the
+query. Our first version, which kept every such term, added names of entities
+instead of words of the need: drivers for N4 (\textit{hunt},
+\textit{schumacher}, \textit{coulthard}), teams for N10 (\textit{mercedes},
+\textit{alfa}, \textit{brawn}), and \textit{hours} and \textit{mans} for N7,
+whose first results include endurance drivers.
+
+Three filters remove them: terms that are names of drivers, teams, places,
 nationalities or months in the structured fields are discarded; the document
-frequency $\mathit{df}(t)$ is counted among the documents of the type the
-need asks for, so that a word common in race reports is not rare for the
-circuits of N13; and a term in more than 35\% of those documents is
-discarded. Each remaining candidate $t$ is scored, as in relevance
+frequency $\mathit{df}(t)$ is counted among the documents of the type of the
+need, so that a word common in race reports is not rare for the circuits of
+N13; and a term in more than 35\% of those documents is discarded. Each
+remaining candidate $t$ is scored, as in relevance
 models~\cite{lavrenko2001}, with
 $\sum_{d} \frac{s(d)}{s_{\max}} \cdot \frac{\mathit{tf}(t,d)}{|d|} \cdot
 \log\frac{N}{\mathit{df}(t)}$
 over the feedback documents $d$, where $s(d)$ is the score of $d$ in the first
-search, so that the first documents count more, and $\mathit{tf}$ and $|d|$
-weight each section by its field weight. The ten best terms are added in their
-most frequent surface form with boosts that sum to 0.5, in proportion to
-their scores, so the original query keeps most of the weight, as in
-RM3~\cite{rm3}. In the second
-search the added terms are kept out of the word-pair bonus (\texttt{pf2}), so
-that they do not form phrases with the words of the query.
-\textbf{Variants.} Five instead of ten feedback documents (with a minimum of
-two documents per term), twenty instead of ten added terms, and the first
-version, without the filters, the weighting by score and section and the
-separation from \texttt{pf2}.
-\textbf{Results.} With the filters, feedback changes little: the MAP goes
-from 0.247 to 0.252, better in five needs and worse in none ($p = 0.061$),
-and neither five feedback documents (0.24) nor twenty terms (0.25) change
-this. The filters avoid the drift but leave only general words with small
-weights, such as \textit{legs}, \textit{escaped} and \textit{medical} for N7.
-The first version is worse (0.23), with large losses in N4 (0.42 to 0.10) and
-N2 (0.20 to 0.08), where the names of drivers pull the query towards their
-other races, and gains mainly in N10 and N13. \textbf{Conclusion.} In our
-collection the relevant documents of a need share names and context more than
-words of the relation the need asks for. Without filters, feedback causes
-topic drift. With them, it is safe but adds little, so it was not kept.
+search, and $\mathit{tf}$ and $|d|$ weight each section by its field weight.
+The ten best terms are added in their most frequent surface form with boosts
+that sum to 0.5, in proportion to their scores, as in RM3~\cite{rm3}, and are
+kept out of the word-pair bonus (\texttt{pf2}), so that they do not form
+phrases with the words of the query.
+
+The variants use five feedback documents (with a minimum of two per term),
+twenty terms, and the first version, without the filters, the weighting by
+score and section and the separation from \texttt{pf2}. With the filters, the
+MAP goes from 0.247 to 0.252, better in five needs and worse in none
+($p = 0.061$), and neither five documents (0.24) nor twenty terms (0.25)
+change this: the filters avoid the drift but leave only general words with
+small weights, such as \textit{legs}, \textit{escaped} and \textit{medical}
+for N7. The first version is worse (0.23), with large losses in N4 (0.42 to
+0.10) and N2 (0.20 to 0.08), where the names of drivers pull the query towards
+their other races, and gains mainly in N10 and N13. In our collection, the
+relevant documents of a need share names and context more than words of the
+relation it asks for, so feedback either drifts or adds little, and it was not
+kept.
 
 \subsection{Cross-Encoder Re-ranking}
 \label{sec:rerank}
-\textbf{Question.} Does a model that reads the query and the passage together
-recognize the relations that the lexical setups miss? \textbf{Motivation.} In
-N3, N8 and N12 the boosted setup ranks first documents that contain the words
-of the need but not the relation between them, such as a participation at
-Indianapolis instead of a success. The model of Section~\ref{sec:semantic}
-cannot fix this either, since it encodes the query and the passage separately
-and compares only their vectors. \textbf{Approach.} A
-cross-encoder~\cite{nogueira2019} receives
-the query and a passage as a single input and returns a relevance score, so
-every word of the query can attend to every word of the passage. This is too
-slow for the whole collection, so it is used to reorder the top documents of
-another setup. We use \texttt{ms-marco-MiniLM-L6-v2}, a cross-encoder of the
-same size as our embedding model, trained on the MS~MARCO passage ranking
-task~\cite{msmarco}. For each of the top 50 documents of the boosted setup, every passage of
-Section~\ref{sec:semantic}, preceded by the title of its document, is scored
-against the natural-language query, and each document takes the score of its
-best passage. Used alone, this score throws away what the first stage knew: a
-document that BM25 ranked first because it matches every phrase of the query
-can fall to the bottom because of one passage the model misreads. The final
-score is therefore $0.7\,\mathit{CE}(d) + 0.3\,\mathit{BM25}(d)$, with both
+In N3, N8 and N12 the boosted setup ranks first documents that contain the
+words of the need but not the relation between them, such as a participation
+at Indianapolis instead of a success, and the bi-encoder of
+Section~\ref{sec:semantic} cannot fix this either, since it compares only
+separate vectors. A cross-encoder~\cite{nogueira2019} receives the query and a
+passage as a single input and returns a relevance score, so every word of the
+query can attend to every word of the passage. It is too slow for the whole
+collection, so it reorders the top documents of another setup. We use
+\texttt{ms-marco-MiniLM-L6-v2}, of the same size as our embedding model and
+trained on the MS~MARCO passage ranking task~\cite{msmarco}. Every passage of
+the top 50 documents of the boosted setup is scored against the
+natural-language query, and each document takes the score of its best
+passage. Alone, this score throws away what the first stage knew, since one
+misread passage can sink a document that matches every phrase of the query,
+so the final score is $0.7\,\mathit{CE}(d) + 0.3\,\mathit{BM25}(d)$, with both
 scores normalized to $[0,1]$ over the 50 candidates (min-max).
-\textbf{Variants.} The cross-encoder score alone and an equal weight of the
-two scores; the top 20 instead of the top 50, since a deeper re-ranking can
-bring up relevant documents that BM25 ranks low but also gives the model more
-chances to be wrong; the top 50 of the hybrid or the thesaurus setup instead
-of the boosted one; and \texttt{ms-marco-MiniLM-L12-v2}, a cross-encoder with
-twice as many layers.
-\textbf{Results.} On average, re-ranking is not better than the boosted
-setup: the MAP goes from 0.247 to 0.255 and nDCG@10 from 0.66 to 0.69, better
-in seven needs and worse in six ($p = 0.79$). The average hides large
-differences between needs. The largest gains are in the driver needs: in N8, the
+
+The variants (Table~\ref{tab:explorations}) are the cross-encoder score
+alone, an equal weight of both scores, the top 20 instead of the top 50, the
+top 50 of the hybrid or the thesaurus setup, and a cross-encoder with twice
+as many layers (\texttt{ms-marco-MiniLM-L12-v2}).
+
+On average, re-ranking is not better than the boosted setup: the MAP goes from
+0.247 to 0.255 and nDCG@10 from 0.66 to 0.69, better in seven needs and worse
+in six ($p = 0.79$). The largest gains are in the driver needs: in N8, the
 boosted setup ranks among the first the biographies of Tingelstad,
 Scarborough and McDowell, who raced at Indianapolis without a notable result,
 and the cross-encoder replaces them by those of Gregory, Schuppan, Gurney and
 Attwood, so that all ten of its first results are relevant (AP 0.08 to 0.22,
-nDCG@10 0.59 to 1.00); in N7 the AP goes from 0.15 to 0.39. It also gains in
-N2 (0.20 to 0.30), but loses in the other race needs, most in N1 (0.31 to 0.17), where it ranks first the 2000 French
-Grand Prix, whose passages describe tyre wear and two rounds of pit stops but
-whose winner overtook on the track, and the 2025 Monaco Grand Prix, whose
-passages discuss at length a mandatory two-stop rule that did not decide the
-winner. Without the fusion with BM25 these losses are larger and the MAP
-falls to 0.22; with equal weights it is 0.26, and the larger model has the
-best P@10 (0.70) and nDCG@10 (0.71) of all setups, but none of these
-differences is significant. Re-ranking only the top 20 (0.26) is as good as
-the top 50, and starting from the hybrid (0.22) or the thesaurus setup (0.25)
-does not help. \textbf{Conclusion.} Reading the query and the passage together
-recognizes relations, such as a success rather than a participation, that
-neither lexical nor vector search sees, but not the causal relations of most
-race needs, and it costs about ten seconds per query on a CPU.
+nDCG@10 0.59 to 1.00); in N7 the AP goes from 0.15 to 0.39. Among the race
+needs, it gains in N2 (0.20 to 0.30) but loses in the others, most in N1
+(0.31 to 0.17), where it ranks first the 2000 French Grand Prix, whose
+passages describe tyre wear and two rounds of pit stops but whose winner
+overtook on the track. Without the fusion with BM25 the MAP falls to 0.22;
+with equal weights it is 0.26, and the larger model has the best P@10 (0.70)
+and nDCG@10 (0.71) of all setups, but none of these differences is
+significant. Re-ranking only the top 20 (0.26) is as good as the top 50, and
+starting from the hybrid (0.22) or the thesaurus setup (0.25) does not help.
+Reading the query and the passage together thus recognizes relations, such as
+a success rather than a participation, that neither lexical nor vector search
+sees, but not the causal relations of most race needs, and it costs about ten
+seconds per query on a CPU.
 
 % =====================================================================
 \section{EXTENDED EVALUATION}
 \label{sec:extended}
-\textbf{Information needs.} The thirteen needs, their criteria and their
-keyword queries are those of Section~\ref{sec:evaluation}, so that the new
-setups are compared with the lexical ones on the same ground. Two things were
-added: a natural-language formulation of each need
-(Appendix~\ref{sec:nlqueries}), used by the neural setups, and the rule that
-a document of a type other than the one the need asks for is never relevant
-(Appendix~\ref{sec:criteria}), which we had always followed but had not
-written down until the calibration described below showed it. The relevance
-of the first ten documents of each main setup is listed in
-Appendix~\ref{sec:assessments}.
+The needs, criteria and keyword queries are those of
+Section~\ref{sec:evaluation}. We added a natural-language query for each need
+(Appendix~\ref{sec:nlqueries}), used by the neural setups, and wrote down a
+rule we had always followed: a document of a type other than the one the need
+asks for is never relevant (Appendix~\ref{sec:criteria}). The judgements of
+Section~\ref{sec:evaluation} cover only the top 10 of the three lexical
+setups, so a new setup would be penalized for every relevant document that
+only it retrieves: before the pool was extended, the semantic setup had a MAP
+of 0.08, with only 28 of the 130 documents of its top 10 judged. We therefore
+extended the pool with the top 10 of every setup and variant of this section,
+from 259 to 763 documents (46 to 83 per need), all of them judged; the
+relevance of the top 10 of each main setup is in
+Appendix~\ref{sec:assessments}. The pool has 285 relevant documents, from 9 in
+N10 to 45 in N8. Since AP divides by the relevant documents of the pool, most
+of which are outside the top 10 of any single setup, the MAP values are lower
+than in Section~\ref{sec:evaluation} (0.25 instead of 0.54 for the boosted
+setup) and only comparable with each other; P@10 is the same (0.66).
 
-\textbf{Pool.} The judgements of Section~\ref{sec:evaluation} cover only the
-documents that the three lexical setups placed in their top 10. A new setup
-would be penalized for every relevant document that only it retrieves, since
-an unjudged document counts as not relevant: before the pool was extended,
-the semantic setup had a MAP of 0.08, since only 28 of the 130 documents in
-its top 10 had been judged. We therefore extended the pool with the top 10 of
-every setup and variant of this section, which grows it from 259 to 763
-documents, between 46 and 83 per need, all of them judged, so every setup is
-evaluated on its own first ten results. The pool has 285 relevant documents,
-from 9 in N10 to 45 in N8. Since AP divides by the number of relevant documents
-of the pool, and most of them are now outside the top 10 of any single setup,
-the MAP values of this section are lower than those of
-Section~\ref{sec:evaluation} (0.25 instead of 0.54 for the boosted setup) and
-only comparable with each other; P@10 does not depend on the pool and is the
-same (0.66).
-
-\textbf{LLM relevance judgements.} We judged 21 of the 504 new documents by
-hand, but judging the other 483 in the same way was not possible in the time available, so we followed the pipeline of LLM
-relevance judgements~\cite{faggioli2023}, in which an LLM judges documents and
-its judgements are checked against human ones. The judge was Claude
-(Opus~5.5), used interactively. In a first calibration, it received the
-description and the criteria of the need (Appendix~\ref{sec:criteria}) and an
-excerpt of the document: the first 80 words of its summary and its three
-passages closest to the need according to the cross-encoder of
-Section~\ref{sec:rerank}. On a sample of 52 documents we had judged, four per
-need, which it judged without seeing our labels, it agreed with us in 75\% of
-the cases, a Cohen's kappa~\cite{cohen1960} of 0.51, a moderate agreement. In
-12 of the 13 disagreements it judged relevant a document we had not, and
-eight of them come from a rule we followed without writing it down: a
-document of the wrong type is never relevant (none of the 72 such documents we
-judged is), while the LLM accepted, for N4, a driver biography that mentions
-a collision with his teammate. The other five are genuine differences of
-interpretation, such as whether car makers count as teams in N9. After adding
-the type rule to the criteria, the LLM labeled the 483 documents, reading
-for each one every sentence that mentions the topic of the need rather than a
-fixed excerpt, and wrote for each relevant document the fact that makes it
-relevant. It judged 156 of them relevant. Each label was then reviewed by
-us before being used.
+We judged 21 of the 504 new documents by hand but, for lack of time, the other
+483 with the pipeline of LLM relevance judgements~\cite{faggioli2023}, in
+which the judgements of an LLM are checked against human ones. The judge was
+Claude (Opus~5.5), used interactively. In a calibration on 52 documents we had
+judged, four per need, it received the criteria of the need and an excerpt of
+each document (the first 80 words of its summary and its three passages
+closest to the need according to the cross-encoder) and, without seeing our
+labels, agreed with us in 75\% of the cases, a Cohen's
+kappa~\cite{cohen1960} of 0.51, a moderate agreement. In 12 of the 13
+disagreements it judged relevant a document we had not, eight of them of the
+wrong type (none of the 72 such documents we judged is relevant), such as a
+driver biography for N4; the other five are differences of interpretation,
+such as whether car makers count as teams in N9. After adding the type rule
+to the criteria, the LLM labeled the 483 documents, reading every sentence
+that mentions the topic of the need, and gave for each relevant document the
+fact that makes it relevant. It judged 156 relevant, and every label was
+reviewed by us.
 % TODO (revisão): confirmar depois de rever solr/qrels/review_pending.csv;
 % indicar quantos rótulos foram alterados na revisão, se algum.
 
-\textbf{Metrics.} Besides P@10, AP and MAP, we report the normalized
-discounted cumulative gain at 10 (nDCG@10)~\cite{ndcg}, which, unlike P@10,
-gives more weight to the first positions, where a user looks first. With
-thirteen needs, a difference in MAP can be caused by a few needs, so we test
-whether each setup differs from the boosted setup with a two-sided paired
-randomization test on the AP of each need, with 10\,000 permutations, a test
-recommended for this kind of evaluation~\cite{smucker2007}. On the lexical
-setups alone, the boosted setup has an nDCG@10 of 0.66, against 0.51 for the
-baseline and 0.38 for the schemaless setup, and its advantage in AP is
-significant against both ($p = 0.012$ and $p = 0.003$).
+Besides P@10, AP and MAP, we report nDCG@10~\cite{ndcg}, which gives more
+weight to the first positions. With thirteen needs a difference in MAP can
+come from a few needs, so we compare each setup with the boosted one with a
+two-sided paired randomization test on the AP of each need, with 10\,000
+permutations~\cite{smucker2007}. On the lexical setups alone, the boosted
+setup has an nDCG@10 of 0.66, against 0.51 for the baseline and 0.38 for the
+schemaless setup, and its advantage in AP is significant against both
+($p = 0.012$ and $p = 0.003$).
 
-\textbf{Ablation studies.} To see which components explain the results, each
-is removed or replaced while the rest of the setup is kept. For the boosted
-setup, we remove in turn the filter by document type, the weights of the
-fields (every field and phrase field with weight 1) and the phrase proximity
-bonus (\texttt{pf2}). For semantic retrieval, we compare the summary passages
-with the passages of all sections, three ways of combining the passages of a
-document into its score (the best one, the sum of the three best, and the
-mean of those among the 300 nearest to the query), and the
-natural-language query with the keyword query of Section~\ref{sec:evaluation};
-for the hybrid setup, the fusion with the semantic setup over the summary
-only. The variants of each exploration are listed in its section.
-Table~\ref{tab:allresults} gives every variant and Figure~\ref{fig:heatmap}
-its AP on every need. Removing the filter by type is the largest loss (MAP
-0.25 to 0.14, $p = 0.002$), concentrated in the driver, team and circuit
-needs (N13 falls from 0.28 to 0.01 and N10 from 0.32 to 0.01), where documents
-of other types mention the same events. Removing the field weights or the
-phrase proximity changes the MAP by less than 0.03, without significant
-differences: the weights help in N1 and N2 (in N2, 0.20 against 0.02) and
-hurt in N12, and without proximity the MAP is even slightly higher (0.26), mostly
-because of N5 and N7. For semantic retrieval, the passages of all sections are
-better than those of the summary (0.13 against 0.08), the way passages are
-combined matters less (0.09 to 0.14), and the keyword query is better than
-the natural-language one (0.17 against 0.13), especially in N5 and N6 (0.31
-and 0.20 against 0.03 and 0.01), whose keyword queries name the specific words
-of the events; the hybrid
-setup gives the same MAP (0.19) whether its dense part uses the summary or all
-sections. The
-precision-recall curves of each exploration are in
-Appendix~\ref{sec:figures}.
+In ablation studies, one component is removed or replaced while the rest is
+kept: for the boosted setup, the filter by type, the field weights (all set
+to 1) and the word-pair bonus (\texttt{pf2}); for semantic retrieval, the
+passages, the document score (best passage, sum of the three best, or mean of
+those among the 300 nearest) and the query. Table~\ref{tab:allresults} gives
+every variant, and Appendix~\ref{sec:figures} their AP on every need
+(Figure~\ref{fig:heatmap}) and the precision-recall curves of each pipeline
+(Figure~\ref{fig:prexplorations}).
+
+Removing the filter by type is the largest loss (MAP 0.25 to 0.14,
+$p = 0.002$), concentrated in the driver, team and circuit needs (N13 falls
+from 0.28 to 0.01 and N10 from 0.32 to 0.01), where documents of other types
+mention the same events. Removing the field weights or the word-pair bonus
+changes the MAP by less than 0.03, without significant differences: the
+weights help in N1 and N2 (in N2, 0.20 against 0.02) and hurt in N12, and
+without the bonus the MAP is even slightly higher (0.26), mostly because of N5
+and N7. For semantic retrieval, the passages of all sections are better than
+those of the summary (0.13 against 0.08), the document score matters less
+(0.09 to 0.14), and the keyword query is better than the natural-language one
+(0.17 against 0.13), especially in N5 and N6 (0.31 and 0.20 against 0.03 and
+0.01), whose keyword queries name the specific words of the events; the
+hybrid setup gives the same MAP (0.19) with either semantic part.
 
 \begin{table}[ht]
-  \small
-  \setlength{\tabcolsep}{3.0pt}
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
   \begin{tabular}{lccccc}
     \toprule
     Setup & MAP & P@10 & nDCG@10 & Better/worse & $p$ \\
@@ -1370,87 +1323,23 @@ Appendix~\ref{sec:figures}.
   \label{fig:extendedpr}
 \end{figure}
 
-\begin{figure*}[ht]
-  \centering
-  \includegraphics[width=0.85\textwidth]{imgs/extended_heatmap.png}
-  \caption{Average precision of every setup and variant on every need, on the
-  complete pool; the last column is the MAP}
-  \Description{Heat map with one row per setup and one column per need. The
-  MAP column ranges from 0.08 to 0.26, with the boosted, thesaurus, PRF and
-  fused re-ranking rows between 0.25 and 0.26; the semantic rows are light in
-  N1 to N6 and dark in N9; the re-ranked rows are darkest in N7; removing the
-  type filter makes N8, N10 and N13 almost white.}
-  \label{fig:heatmap}
-\end{figure*}
+No setup is clearly better than the boosted one on average, but the averages
+hide opposite effects. Reading the meaning of the text helps where the lexical
+ranking confuses the words of a need with the relation it asks for, such as a
+biography that mentions Indianapolis without a win, and the cross-encoder
+fixes this in the driver needs. Semantic retrieval alone does not: a passage
+vector captures its topic, so it is at least as good only where the relevant
+documents have a distinctive topic (N8, N9, N11), while in the race needs
+every report has passages about rain, crashes or pit stops. Topical relevance
+is also not the causal relation of most race needs, where the cross-encoder
+loses, and N3 remains the hardest need, with no setup above an AP of 0.26. Query expansion, by the thesaurus or
+by feedback, changes little, because the queries already list most variants
+of their words, but with our weights it never makes a need much worse. All precision-recall curves
+reach 0 at recall 0.6 (Figure~\ref{fig:extendedpr}), because each setup is
+evaluated on its first ten results and most needs have more than ten relevant
+documents in the pool.
 
-\textbf{Discussion.} No setup is clearly better than the boosted one on
-average, but the averages hide opposite effects on different needs. The
-setups that read the meaning of the text win where the lexical ranking
-confuses the words of a need with the relation it asks for: a biography that
-mentions Indianapolis is not the biography of a winner. The cross-encoder
-fixes this in the driver needs, but semantic retrieval alone does not: one
-vector per passage captures its topic, and in the race needs every report has
-passages about rain, crashes or pit stops, so it is outperformed by the exact
-phrases of the lexical queries. Where the relevant documents have a
-distinctive topic, such as Le Mans winners or bankrupt and renamed teams (N8,
-N9, N11), the semantic setup is at least as good as the lexical one. The same
-limit explains the losses of the cross-encoder in most race needs: topical
-relevance is not the causal relation the need asks for, and N3 remains the
-hardest need, with no setup above an AP of 0.26. Query expansion changes
-little, either by the thesaurus or by feedback, because the hand-written
-queries already list most variants of their words, but with the weights we
-chose it never makes a need much worse. All precision-recall curves reach 0
-at recall 0.6 (Figure~\ref{fig:extendedpr}), because each setup is evaluated
-on its first ten results and most needs have more than ten relevant documents
-in the pool.
-
-\subsection{Final System}
-\label{sec:finalsystem}
-Based on Table~\ref{tab:allresults}, the final system is the boosted setup
-with its keyword query expanded by the domain thesaurus, with a weight of 0.5
-shared among the synonyms of each expression. It is the only setup
-significantly better than the boosted one, better in eight needs and worse in
-one, and it adds no latency, since the expansion is a lookup in a table of 37
-groups. The evidence is modest: with thirteen needs and 26 setups compared
-with the same reference, one value of $p$ below 0.05 could appear by chance,
-and the difference in MAP is 0.015. We choose the thesaurus because it is
-consistent, worse in a single need, rather than because its gain is large.
-Re-ranking with the cross-encoder reaches a similar MAP (0.255 with
-a weight of 0.7, 0.262 with 0.5) and nDCG@10 (0.69 and 0.70), but it is
-better in only seven needs, the difference is not significant, and it costs
-about ten seconds per query on a CPU. Chaining the thesaurus and re-ranking
-does not combine their gains (0.251): the cross-encoder reorders the
-candidates by the natural-language query, which the thesaurus does not
-change, and its losses in the race needs remain. Re-ranking stays the better
-choice for needs about what a driver achieved, such as N7 and N8. In
-summary, the final system has:
-\begin{itemize}
-  \item \textbf{Index:} the schema of Section~\ref{sec:indexing}, with the
-  analysis of Section~\ref{sec:analysis} for narrative text;
-  \item \textbf{Query:} the keyword query of the need, expanded with the
-  thesaurus of Section~\ref{sec:synonyms};
-  \item \textbf{Ranking:} eDisMax with the field weights of
-  Table~\ref{tab:weights}, the word-pair bonus and the filter by type;
-  \item \textbf{Results:} a MAP of 0.262, a P@10 of 0.68 and an nDCG@10 of
-  0.70 on the thirteen needs, against 0.247, 0.66 and 0.66 for the boosted
-  setup, at the speed of a lexical search.
-\end{itemize}
-
-\textbf{Web application.} The web application of Section~\ref{sec:demo}
-now offers every setup of Table~\ref{tab:allresults}, grouped by pipeline
-(Figure~\ref{fig:webapppipelines}). Under the search box it names the
-pipeline of the selected setup and what it does. For query
-reformulation and pseudo-relevance feedback it lists the terms added to the
-query, and for the neural setups it shows, in each result, the passage that
-gave the document its score. A comparison mode shows the top 10 of every
-variant of a pipeline next to the boosted setup. The information needs of
-Table~\ref{tab:needs} are searched as in the evaluation, with the keyword
-query for the lexical setups and the natural-language query for the neural
-ones, so each setup shows the ten documents we judged. The neural setups rank
-the 50 best documents of a query, which are then filtered by season and shown
-10 per page, since the passage index has no season field.
-
-\begin{figure}[ht]
+\begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{imgs/webapp_pipelines.png}
   \caption{Cross-encoder re-ranking in the web application, with the
@@ -1462,6 +1351,35 @@ the 50 best documents of a query, which are then filtered by season and shown
   its score and the passage of its biography that gave it.}
   \label{fig:webapppipelines}
 \end{figure}
+
+\subsection{Final System}
+\label{sec:finalsystem}
+The final system indexes the collection with the schema of
+Section~\ref{sec:indexing} and the analysis of Section~\ref{sec:analysis},
+expands the keyword query with the thesaurus of Section~\ref{sec:synonyms},
+with a weight of 0.5 shared among the synonyms of each expression, and ranks
+with eDisMax, the field weights of Table~\ref{tab:weights}, the word-pair
+bonus and the filter by type. It reaches a MAP of 0.262, a P@10 of 0.68 and an
+nDCG@10 of 0.70, against 0.247, 0.66 and 0.66 for the boosted setup, at the
+speed of a lexical search, since the expansion is a lookup in a table of 38
+groups. It is the only setup significantly better than the boosted one,
+better in eight needs and worse in one. The evidence is modest: with 26
+setups compared with the same reference, one value of $p$ below 0.05 could
+appear by chance, and the difference in MAP is 0.015, so we choose it for its
+consistency rather than for the size of its gain. Re-ranking with the
+cross-encoder reaches a similar MAP (0.255 with a weight of 0.7, 0.262 with
+0.5) and nDCG@10 (0.69 and 0.70), but it is better in only seven needs,
+without significance, at about ten seconds per query. Chaining both does not combine their gains (0.251), since the
+cross-encoder reorders the candidates by the natural-language query, which
+the thesaurus does not change; re-ranking stays the better choice for needs
+about what a driver achieved, such as N7 and N8.
+
+The web application of Section~\ref{sec:demo} now offers every setup of
+Table~\ref{tab:allresults} (Figure~\ref{fig:webapppipelines}), explains the pipeline of each, shows the terms
+added to the query or the passage that gave each result its score, and
+compares the variants of a pipeline with the boosted setup. The needs are
+searched as in the evaluation, so each setup shows the ten documents we
+judged.
 
 % =====================================================================
 \section{CONCLUSION AND FUTURE WORK}
@@ -1486,43 +1404,37 @@ and templates, and some links led to disambiguation pages, which we solved
 with batched and cached requests, a prose-only parser and automatic link
 resolution.
 
-We then added semantic retrieval over passage embeddings and a hybrid
-ranking that fuses it with the boosted setup, and three individual
-explorations, and judged every document that any of them ranks in its first
-ten, with labels proposed by an LLM and reviewed by us for the documents only
-the new setups retrieve. No exploration clearly beats the boosted setup on
-average. Expanding the query with a domain thesaurus is the only significant
-improvement (MAP 0.247 to 0.262, $p = 0.049$), small but without extra cost,
-and it is the final system. Re-ranking the top 50 lexical results with a
-cross-encoder more than doubles the AP of the driver needs, where relevance
-depends on what a biography says about an event, but loses in most race needs,
-so its average gain is not significant. Semantic retrieval alone is worse than
-the boosted setup except in needs with a distinctive topic, and pseudo-relevance
-feedback either drifts towards the entities of the first results or, once
-filtered, adds little. Our hypothesis is therefore only partly supported:
-meaning matters when a model reads the query and the text together rather
-than comparing them as separate vectors, but only for relations such as a
-success rather than a participation, and the needs that depend on a causal
+We then added semantic and hybrid retrieval and three individual
+explorations, evaluated on a pool extended with labels proposed by an LLM and
+reviewed by us. No exploration clearly beats the boosted setup on average; a
+domain thesaurus is the only significant improvement (MAP 0.247 to 0.262,
+$p = 0.049$), small but without extra cost, and it is the final system.
+Re-ranking the top 50 lexical results with a cross-encoder more than doubles
+the AP of the driver needs, where relevance depends on what a biography says
+about an event, but loses in most race needs. Semantic retrieval alone is
+worse except in needs with a distinctive topic, and pseudo-relevance feedback
+either drifts towards the entities of the first results or, once filtered,
+adds little.
+Our hypothesis is therefore only partly supported: meaning matters when a
+model reads the query and the text together, but only for relations such as
+a success rather than a participation, and needs that depend on a causal
 relation, such as N1 and N3, remain hard for every setup.
 
-As future work, the first limitation to address is the evaluation itself:
-thirteen needs are too few for the small differences we measured to be
-significant, and each setup is evaluated only on its first ten results, so
-more needs and deeper judgements would make the comparison more reliable.
-Beyond it remain relevance that depends on a causal relation between facts,
-choosing between the thesaurus and re-ranking according to the type of the
-need, larger or domain-adapted embedding and re-ranking models, and filters
-such as nationality or team in the web application.
+As future work, more needs and deeper judgements would make the comparison
+more reliable, since thirteen needs are too few for differences this small to
+be significant and each setup is evaluated only on its first ten results. Beyond it remain relevance that depends on a causal relation,
+choosing between the thesaurus and re-ranking by the type of the need, larger
+or domain-adapted models, and filters such as nationality or team in the web
+application.
+
+\clearpage
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
 
 % =====================================================================
 \onecolumn
 \raggedbottom
 \appendix
-\begin{multicols}{2}
-\bibliographystyle{ACM-Reference-Format}
-\bibliography{references}
-
-\columnbreak
 \setcounter{section}{0}
 
 \section{Example Document}
@@ -1530,6 +1442,7 @@ such as nationality or team in the web application.
 Abridged race document (\texttt{race\_2021\_22}); long lists and texts are
 cut with ``\ldots''.
 
+\begin{multicols}{2}
 {\footnotesize
 \begin{verbatim}
 {
@@ -1580,7 +1493,7 @@ column is never relevant.
 
 {\small
 \renewcommand{\arraystretch}{1.15}
-\begin{longtable}{p{0.6cm}p{1.2cm}p{5.2cm}p{4.9cm}p{4.1cm}}
+\begin{longtable}{p{0.6cm}p{1.2cm}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{4.9cm}>{\raggedright\arraybackslash}p{4.1cm}}
   \toprule
   ID & Type & Relevant & Not relevant & Query \texttt{q} \\
   \midrule
@@ -1713,12 +1626,16 @@ that is not. The assessments of every setup and variant are in the file
 
 \section{Additional Figures}
 \label{sec:figures}
+Figures~\ref{fig:wordcount} to~\ref{fig:driverwords} characterize the
+collection (Section~\ref{sec:characterization}), and
+Figures~\ref{fig:prtype} to~\ref{fig:prexplorations} complete the
+evaluation (Sections~\ref{sec:evaluation} and~\ref{sec:extended}).
 
 \begin{figure}[H]
   \centering
   \begin{minipage}{\textwidth}
   \centering
-  \includegraphics[width=\textwidth]{imgs/word_count_distribution.png}
+  \includegraphics[width=0.8\textwidth]{imgs/word_count_distribution.png}
   \caption{Words per document, by document type (log scale)}
   \Description{Four histograms, one per document type, with words per
   document on a logarithmic axis from 100 to over 10000. Race documents peak
@@ -1730,9 +1647,23 @@ that is not. The assessments of every setup and variant are in the file
 
 \begin{figure}[H]
   \centering
+  \begin{minipage}{\textwidth}
+  \centering
+  \includegraphics[width=0.8\textwidth]{imgs/top_terms.png}
+  \caption{Most frequent terms per document type, without stopwords}
+  \Description{Four horizontal bar charts with the most frequent terms of
+  race, driver, team and circuit documents. Race is led by ``race'' and
+  ``lap''; driver by ``race'' and ``prix''; team by ``team'' and ``season'';
+  circuit by ``circuit'' and ``race''.}
+  \label{fig:topterms}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
   \begin{minipage}[t]{0.48\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/driver_nationalities.png}
+    \includegraphics[width=\linewidth,height=4cm,keepaspectratio]{imgs/driver_nationalities.png}
     \caption{Driver nationalities}
     \Description{Horizontal bar chart of driver nationalities. British (142) and American (131) are the largest groups, followed by Italian, French and German.}
     \label{fig:nationalities}
@@ -1740,19 +1671,18 @@ that is not. The assessments of every setup and variant are in the file
   \hfill
   \begin{minipage}[t]{0.48\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/race_field_coverage.png}
+    \includegraphics[width=\linewidth,height=4cm,keepaspectratio]{imgs/race_field_coverage.png}
     \caption{Share of race documents with each text field}
     \Description{Bar chart of the percentage of race documents with each text field: summary 100\%, race 85\%, qualifying 42\%, background 38\%, post-race 27\% and other 11\%.}
     \label{fig:coverage}
   \end{minipage}
 \end{figure}
 
-
 \begin{figure}[H]
   \centering
   \begin{minipage}[t]{0.31\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/zipf.png}
+    \includegraphics[width=\linewidth,height=3.6cm,keepaspectratio]{imgs/zipf.png}
     \caption{Term frequency versus rank}
     \Description{Log-log plot of term frequency against term rank. The points follow a dashed reference line of slope minus one for most of the range, lie above it for ranks 10 to 2000 and fall below it after rank 3000, ending in a flat line at frequency one.}
     \label{fig:zipf}
@@ -1760,7 +1690,7 @@ that is not. The assessments of every setup and variant are in the file
   \hfill
   \begin{minipage}[t]{0.31\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/heaps.png}
+    \includegraphics[width=\linewidth,height=3.6cm,keepaspectratio]{imgs/heaps.png}
     \caption{Vocabulary growth}
     \Description{Line chart of vocabulary size against tokens processed. The curve rises steeply to about 28000 terms at 1.1 million tokens, then grows slowly to about 32000 at 2.5 million tokens, and rises again to 34348 at the end.}
     \label{fig:heaps}
@@ -1768,18 +1698,19 @@ that is not. The assessments of every setup and variant are in the file
   \hfill
   \begin{minipage}[t]{0.31\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=3.5cm,keepaspectratio]{imgs/driver_words_vs_entries.png}
+    \includegraphics[width=\linewidth,height=3.6cm,keepaspectratio]{imgs/driver_words_vs_entries.png}
     \caption{Driver article length versus race entries}
     \Description{Log-log scatter plot of words in each driver article against the number of race entries. Drivers with one to three entries range from 100 to about 2500 words, and length grows with the number of entries up to over 10000 words for drivers with more than 200 entries.}
     \label{fig:driverwords}
   \end{minipage}
 \end{figure}
 
+\clearpage
 \begin{figure}[H]
   \centering
   \begin{minipage}{\textwidth}
   \centering
-  \includegraphics[width=\textwidth]{imgs/precision_recall_by_type.png}
+  \includegraphics[width=0.9\textwidth]{imgs/precision_recall_by_type.png}
   \caption{Interpolated precision-recall curve of each setup, by document type}
   \Description{Four line charts of interpolated precision against recall,
   one per document type, each with one line for each setup. The boosted line
@@ -1793,37 +1724,40 @@ that is not. The assessments of every setup and variant are in the file
   \centering
   \begin{minipage}{\textwidth}
   \centering
-  \includegraphics[width=0.32\textwidth]{imgs/pr_s01_bm25_ablation.png}\hfill
-  \includegraphics[width=0.32\textwidth]{imgs/pr_s02_query_reformulation.png}\hfill
-  \includegraphics[width=0.32\textwidth]{imgs/pr_s03_prf.png}\\[4pt]
-  \includegraphics[width=0.32\textwidth]{imgs/pr_s07_s08_dense.png}\hfill
-  \includegraphics[width=0.32\textwidth]{imgs/pr_s11_hybrid.png}\hfill
-  \includegraphics[width=0.32\textwidth]{imgs/pr_s13_cross_encoder.png}
+  \includegraphics[width=0.3\textwidth]{imgs/pr_s01_bm25_ablation.png}\hfill
+  \includegraphics[width=0.3\textwidth]{imgs/pr_s02_query_reformulation.png}\hfill
+  \includegraphics[width=0.3\textwidth]{imgs/pr_s03_prf.png}\\[4pt]
+  \includegraphics[width=0.3\textwidth]{imgs/pr_s07_s08_dense.png}\hfill
+  \includegraphics[width=0.3\textwidth]{imgs/pr_s11_hybrid.png}\hfill
+  \includegraphics[width=0.3\textwidth]{imgs/pr_s13_cross_encoder.png}
   \caption{Interpolated precision-recall curves of each pipeline and its
   variants against the boosted setup, on the complete pool: ablations of the
-  boosted setup, query reformulation, pseudo-relevance feedback, dense
+  boosted setup, query reformulation, pseudo-relevance feedback, semantic
   retrieval, hybrid retrieval and cross-encoder re-ranking}
   \Description{Six line charts of interpolated precision against recall. The
   ablation without type filter is far below the boosted setup; the thesaurus
   variants, the filtered PRF variants and the re-ranked variants follow the
   boosted line closely, while the unfiltered PRF falls below it between recall
-  0.1 and 0.3; the dense and hybrid variants are below the boosted line, the
-  dense ones by the most.}
+  0.1 and 0.3; the semantic and hybrid variants are below the boosted line, the
+  semantic ones by the most.}
   \label{fig:prexplorations}
   \end{minipage}
 \end{figure}
 
+\clearpage
 \begin{figure}[H]
   \centering
   \begin{minipage}{\textwidth}
   \centering
-  \includegraphics[width=\textwidth]{imgs/top_terms.png}
-  \caption{Most frequent terms per document type, without stopwords}
-  \Description{Four horizontal bar charts with the most frequent terms of
-  race, driver, team and circuit documents. Race is led by ``race'' and
-  ``lap''; driver by ``race'' and ``prix''; team by ``team'' and ``season'';
-  circuit by ``circuit'' and ``race''.}
-  \label{fig:topterms}
+  \includegraphics[width=0.8\textwidth]{imgs/extended_heatmap.png}
+  \caption{Average precision of every setup and variant on every need, on the
+  complete pool; the last column is the MAP}
+  \Description{Heat map with one row per setup and one column per need. The
+  MAP column ranges from 0.08 to 0.26, with the boosted, thesaurus, PRF and
+  fused re-ranking rows between 0.25 and 0.26; the semantic rows are light in
+  N1 to N6 and dark in N9; the re-ranked rows are darkest in N7; removing the
+  type filter makes N8, N10 and N13 almost white.}
+  \label{fig:heatmap}
   \end{minipage}
 \end{figure}
 
@@ -1834,7 +1768,7 @@ that is not. The assessments of every setup and variant are in the file
   \includegraphics[width=\textwidth,
                    height=0.95\textheight,
                    keepaspectratio]{imgs/conceptual_model.png}
-  \caption{Domain conceptual model.}
+  \caption{Domain conceptual model}
   \label{fig:model}
 \end{figure}
 
