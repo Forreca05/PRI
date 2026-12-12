@@ -65,7 +65,7 @@ cd pipeline && make embed && cd ..   # passagens de ≤180 palavras + vetores ->
 documentos, 285 relevantes), por isso o `evaluate.py` normal já é justo para todos os sistemas e as
 listas condensadas (`--condensed`, Sakai 2007) dão o mesmo top 10. 483 desses documentos (os que só os
 sistemas novos devolviam) foram rotulados pelo Claude com os critérios de `queries.json`, cada um com a
-frase que o justifica, em `qrels/review_pending.csv`, e têm de ser revistos pelo grupo. Resultado: só o
+frase que o justifica, em `qrels/review_pending.csv`; o grupo reviu os duvidosos, sem alterar nenhum. Resultado: só o
 `synonyms` é significativamente melhor do que o `boosted` (MAP 0,262 contra 0,247, p = 0,049); o
 `rerank_fused` ganha muito em N7 e N8 mas perde nas needs de corridas (0,255, p = 0,79).
 
@@ -92,7 +92,7 @@ LLM e **verificar o LLM contra pessoas numa amostra**, com o Cohen's κ. O que f
 2. **Rótulos:** os 483 documentos do pool que ninguém tinha julgado foram rotulados pelo Claude
    (`claude-opus-5-5`) com os critérios de `queries.json` (156 relevantes), diretamente nos `qrels/N*.csv`.
    A justificação de cada rótulo está em **`qrels/review_pending.csv`** (need, id, título, rótulo, razão).
-3. **Revisão:** o grupo tem de rever esses rótulos. Se algum mudar, corrigir o `qrels/N*.csv` e correr
+3. **Limitação:** o grupo reviu os duvidosos, sem alterar nenhum, mas não os 483 um a um (o relatório diz isso). Se algum mudar, corrigir o `qrels/N*.csv` e correr
    `evaluate.py` outra vez.
 
 O `llm_judge.py` também permite fazer isto pela API (os rótulos vão para `qrels/llm.csv`, à parte, e só

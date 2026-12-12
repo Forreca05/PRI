@@ -168,10 +168,11 @@
             "normalize": false
         }
     },
-    "families": {
+    "final": "synonyms",
+  "families": {
         "s01_bm25": {
             "slide": "1", "pipeline": "BM25 baseline", "author": null,
-            "description": "Keyword search with BM25 over the inverted index. Boosted, the best setup of the previous evaluation, weights the sections of each document, adds a bonus for words that appear close together and filters by document type; it is the reference for every exploration.",
+            "description": "Keyword search with BM25. Boosted weights the sections of each document, adds a bonus for words that appear close together and filters by document type; it is the reference every other setup is compared with.",
             "systems": {"boosted": "Boosted", "simple": "Baseline", "schemaless": "Schemaless"}
         },
         "s01_bm25_ablation": {
@@ -182,19 +183,19 @@
         },
         "s02_query_reformulation": {
             "slide": "2", "pipeline": "Query reformulation (thesaurus)", "author": "Emilie Kernivinen",
-            "description": "Before the BM25 search, the query is rewritten with a hand-made Formula One thesaurus (synonyms.txt): each word or phrase that belongs to a group of synonyms brings the other members of the group, with a lower weight. Synonyms that the stemmer reduces to a word already in the query are skipped, and the n synonyms of one expression share its weight (each gets weight / sqrt(n)).",
-            "systems": {"synonyms": "Thesaurus (weight 0.5)", "synonyms_full": "Thesaurus (weight 1)", "synonyms_raw": "Thesaurus (no rules)"}
+            "description": "The final system. Before the BM25 search of Boosted, the query is rewritten with a Formula One thesaurus of 38 groups: each word or phrase brings its synonyms, with a lower weight. Synonyms that the stemmer reduces to a word already in the query are skipped, and the synonyms of one expression share their weight.",
+            "systems": {"synonyms": "Thesaurus (0.5)", "synonyms_full": "Thesaurus (1)", "synonyms_raw": "Thesaurus (no rules)"}
         },
         "s03_prf": {
             "slide": "3", "pipeline": "Pseudo-relevance feedback", "author": "José Ferreira",
-            "description": "A first BM25 search is run and its top documents are assumed to be relevant; characteristic topical words (excluding domain entities and high-DF terms, weighted by first-pass score and section) are added to the query with RM3 normalization for a second BM25 pass.",
-            "systems": {"prf": "PRF (10 docs, 10 terms)", "prf_docs5": "PRF (5 docs)", "prf_terms20": "PRF (20 terms)", "prf_raw": "PRF (no filters)"}
+            "description": "The top documents of a first search with Boosted are assumed to be relevant, and their most characteristic words are added to the query, with low weights, for a second search. Names of drivers, teams and places and words common in documents of that type are left out.",
+            "systems": {"prf": "PRF", "prf_docs5": "PRF (5 docs)", "prf_terms20": "PRF (20 terms)", "prf_raw": "PRF (no filters)"}
         },
         "s07_s08_dense": {
             "slide": "7 + 8", "pipeline": "Dense retrieval (bi-encoder) with multi-vector documents", "author": "João Ferreira",
             "description": "The query and every passage of every document are encoded as vectors by the same model (all-MiniLM-L6-v2); Solr finds the nearest passages (kNN, HNSW) and each document is scored by its passages (by default, its best one).",
             "systems": {"semantic": "Semantic (max)", "semantic_summary": "Semantic (summary)", "semantic_mean": "Semantic (mean)",
-                        "semantic_sum": "Semantic (sum of 3 best)", "semantic_keywords": "Semantic (keyword query)"}
+                        "semantic_sum": "Semantic (sum of 3)", "semantic_keywords": "Semantic (keywords)"}
         },
         "s11_hybrid": {
             "slide": "11", "pipeline": "Hybrid retrieval", "author": "João Ferreira",
@@ -203,8 +204,8 @@
         },
         "s13_cross_encoder": {
             "slide": "13", "pipeline": "Cross-encoder re-ranking", "author": "João Marques",
-            "description": "The top documents of a first search are re-scored by a cross-encoder (ms-marco-MiniLM-L6-v2) that reads the query and each passage together; each document takes the score of its best passage, which is then interpolated with its first-stage score (0.7 cross-encoder + 0.3 BM25, both min-max normalized).",
-            "systems": {"rerank_fused": "Re-rank Boosted (top 50, fused)", "rerank": "Re-rank Boosted (top 50, CE only)", "rerank_fused05": "Re-rank Boosted (top 50, fused 0.5)", "rerank_d20": "Re-rank Boosted (top 20, fused)", "rerank_hybrid": "Re-rank Hybrid (top 50, fused)", "rerank_synonyms": "Re-rank Thesaurus (top 50, fused)", "rerank_l12": "Re-rank Boosted, MiniLM-L12 (fused)"}
+            "description": "The top documents of a first search are scored again by a cross-encoder (ms-marco-MiniLM-L6-v2) that reads the query and each passage together. Each document takes the score of its best passage, combined with its first score (0.7 cross-encoder + 0.3 BM25).",
+            "systems": {"rerank_fused": "Re-rank (0.7 CE)", "rerank": "Re-rank (CE only)", "rerank_fused05": "Re-rank (0.5 CE)", "rerank_d20": "Re-rank (top 20)", "rerank_hybrid": "Re-rank hybrid", "rerank_synonyms": "Re-rank thesaurus", "rerank_l12": "Re-rank (12 layers)"}
         }
     },
     "needs": [

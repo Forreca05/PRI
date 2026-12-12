@@ -23,7 +23,8 @@ let exact = false;  // true after "search instead for …": the typed words are 
 const TYPE_LABELS = { race: "Races", driver: "Drivers", team: "Teams", circuit: "Circuits" };
 // Systems ranked by a neural model: they read natural language, and their pages come from a top 50
 const NEURAL = ["semantic", "hybrid", "rerank"];
-const DEFAULT_SYSTEM = "boosted";
+const REFERENCE = "boosted";  // every comparison includes it, as in the evaluation
+let finalSystem = REFERENCE;  // the system chosen in the report, selected by default; from /api/systems
 // name -> {label, mode, family}; filled from /api/systems (families of queries.json, one per pipeline)
 const SYSTEMS = { boosted: { label: "Boosted", mode: "lexical", family: null } };
 let FAMILIES = [];
@@ -136,7 +137,7 @@ function currentState() {
 function applyState(state) {
   input.value = state.q || "";
   typeSelect.value = TYPE_LABELS[state.type] ? state.type : "all";
-  systemSelect.value = SYSTEMS[state.system] ? state.system : DEFAULT_SYSTEM;
+  systemSelect.value = SYSTEMS[state.system] ? state.system : finalSystem;
   fromInput.value = state.from || "";
   toInput.value = state.to || "";
   compareBox.checked = Boolean(state.compare);
@@ -148,7 +149,7 @@ function updateUrl(state, page, push) {
   const params = new URLSearchParams();
   if (state.q) params.set("q", state.q);
   if (state.type !== "all") params.set("type", state.type);
-  if (state.system !== DEFAULT_SYSTEM) params.set("system", state.system);
+  if (state.system !== finalSystem) params.set("system", state.system);
   if (state.from) params.set("from", state.from);
   if (state.to) params.set("to", state.to);
   if (state.compare) params.set("compare", "1");
@@ -274,7 +275,7 @@ function renderSingle(data, page, system) {
 function compareSystems(system) {
   const family = familyOf(system);
   const names = family ? family.systems.map(s => s.name) : [system];
-  return names.includes(DEFAULT_SYSTEM) ? names : [DEFAULT_SYSTEM, ...names];
+  return names.includes(REFERENCE) ? names : [REFERENCE, ...names];
 }
 
 function renderComparison(runs) {
@@ -358,18 +359,19 @@ async function loadSystems() {
     const response = await fetch("/api/systems");
     const data = await response.json();
     FAMILIES = data.families;
+    finalSystem = data.final;
     systemSelect.replaceChildren();
     FAMILIES.forEach(family => {
       const group = document.createElement("optgroup");
       group.label = family.pipeline;
       family.systems.forEach(system => {
         SYSTEMS[system.name] = { label: system.label, mode: system.mode, family: family.key };
-        const option = addText(group, "option", system.label);
+        const option = addText(group, "option", system.label + (system.name === finalSystem ? " · final" : ""));
         option.value = system.name;
       });
       systemSelect.append(group);
     });
-    systemSelect.value = DEFAULT_SYSTEM;
+    systemSelect.value = finalSystem;
   } catch {
     // keep the single Boosted option of the page
   }

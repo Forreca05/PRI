@@ -164,7 +164,7 @@ Test queries → Systems → Pool (top-10 of each run) → LLM judge → Judgmen
 | Systems / runs | os 27 setups, `solr/search.py` → `solr/results/<sistema>.json` |
 | Pool (top-10 of each run) | `solr/qrels/N*.csv` (cada documento que algum sistema pôs no top 10) |
 | LLM judge | Claude (Opus 5.5): recebe a need e os critérios `relevant`/`not_relevant`; na calibração lê um excerto, nos rótulos finais lê todas as frases do documento sobre o tema da need |
-| Judgments (qrels) | os 483 documentos que ninguém tinha julgado, rotulados nos `solr/qrels/N*.csv` (nunca por cima de um julgamento nosso), com a justificação em `solr/qrels/review_pending.csv` para revermos |
+| Judgments (qrels) | os 483 documentos que ninguém tinha julgado, rotulados nos `solr/qrels/N*.csv` (nunca por cima de um julgamento nosso), com a justificação em `solr/qrels/review_pending.csv` (o grupo reviu os duvidosos, sem alterar nenhum) |
 | Human judges (a sample) | 52 documentos que já tínhamos julgado (4 por need), julgados às cegas pelo LLM |
 | Agreement (Cohen's κ) | `llm_judge.agreement()` → `solr/results/llm_agreement.json` e `llm_disagreements.csv` |
 | Evaluation | `solr/evaluate.py` sobre o pool completo (763 documentos, 285 relevantes) |
@@ -175,7 +175,8 @@ de pesquisa usa um LLM.
 **Para dizer:** "Com 27 setups, o pool passou de 259 para 763 documentos. Antes de confiar no LLM,
 medimos o acordo com os nossos julgamentos em 52 documentos: 75%, κ = 0,51. A maior parte dos desacordos
 vinha de uma regra que seguíamos sem a ter escrito (documento de outro tipo nunca é relevante); depois de
-a escrever, o LLM rotulou os 483 documentos que faltavam e nós revimos os rótulos."
+a escrever, o LLM rotulou os 483 documentos que faltavam. Revimos os duvidosos, sem alterar nenhum, mas não
+os 483 um a um, e o relatório diz isso como limitação."
 
 ---
 

@@ -105,7 +105,7 @@ h1 span { color: var(--lime); }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 22px;
+  gap: 12px 14px;
   margin-top: 14px;
 }
 .filters label { display: flex; align-items: center; color: #8290a4; }
@@ -118,6 +118,7 @@ h1 span { color: var(--lime); }
   background: #151d2b;
   font: 12px "DM Sans", sans-serif;
 }
+#system { width: 168px; }  /* the widest option would push the last filter to a second line */
 .filters .year { width: 66px; }
 .filters .year + .dash { margin: 0 6px; color: #647187; }
 .filters .year + .dash + .year { margin-left: 0; }

@@ -21,7 +21,7 @@ O bloco `"families"` de `solr/queries.json` é a fonte única desta tabela: o `e
 ## 2. Cada pipeline em poucas linhas
 
 - **Slide 1, BM25.** eDisMax com pesos por campo (`qf`), proximidade (`pf2`) e filtro pelo tipo de documento. Nas ablações, tirar o filtro de tipo é o que mais custa (MAP 0,247 → 0,136, p = 0,002); tirar os pesos ou a proximidade muda menos de 0,03.
-- **Slide 2, tesauro.** A query é expandida com 37 grupos de sinónimos de F1. Os sinónimos têm peso 0,5, e há duas regras: um sinónimo que o stemmer reduz a um termo que já está na query é ignorado, e os *n* sinónimos de uma expressão partilham o peso (0,5/√*n* cada). `synonyms_full` usa peso 1; `synonyms_raw` não tem as duas regras.
+- **Slide 2, tesauro.** A query é expandida com 38 grupos de sinónimos de F1. Os sinónimos têm peso 0,5, e há duas regras: um sinónimo que o stemmer reduz a um termo que já está na query é ignorado, e os *n* sinónimos de uma expressão partilham o peso (0,5/√*n* cada). `synonyms_full` usa peso 1; `synonyms_raw` não tem as duas regras.
 - **Slide 3, PRF.** Corre o boosted, assume que os 10 primeiros são relevantes e acrescenta os 10 melhores termos (peso total 0,5, à RM3). Filtros: tira nomes de pilotos/equipas/sítios/meses, conta o df só no tipo da need, ignora termos em mais de 35% dos documentos; os termos novos ficam fora do `pf2`. `prf_raw` é a versão sem filtros.
 - **Slides 7+8, dense retrieval.** Passagens de ≤180 palavras com o título à frente, vetores `all-MiniLM-L6-v2` no core `f1_passages` (HNSW). Cada documento vale a sua melhor passagem; as variantes usam a média, a soma das 3 melhores, só o resumo, ou a query em palavras-chave.
 - **Slide 11, hybrid.** Junta o boosted e o denso com Reciprocal Rank Fusion (k = 60).
@@ -45,7 +45,7 @@ O bloco `"families"` de `solr/queries.json` é a fonte única desta tabela: o `e
 
 **O que se conclui:**
 - **Tesauro:** o único significativamente melhor, mas o ganho é pequeno (+0,015). Maior ganho na N8 (nDCG 0,59 → 0,86). Sem as duas regras, os 6 sinónimos de *rain* pesavam 3× a palavra e a N2 caía de 0,20 para 0,04.
-- **Reranking:** ganha muito nas needs de pilotos (N7 0,15 → 0,39; N8 nDCG 0,59 → 1,00, troca Tingelstad/Scarborough por vencedores) e na N2, mas perde nas outras corridas (N1 0,31 → 0,17: põe em 1.º o Mónaco 2025, que fala da regra das duas paragens). Não é significativo e demora ~10 s por query.
+- **Reranking:** ganha muito nas needs de pilotos (N7 0,15 → 0,39; N8 nDCG 0,59 → 1,00, troca Tingelstad/Scarborough por vencedores) e na N2, mas perde nas outras corridas (N1 0,31 → 0,17: põe em 1.º a França 2000, que fala de pneus e paragens mas foi ganha com uma ultrapassagem em pista). Não é significativo e demora dezenas de segundos por query em CPU (29 a 44 s medidos).
 - **PRF:** sem filtros desvia o tema (nomes de pilotos na N4: 0,42 → 0,10); com filtros é seguro mas quase não muda nada.
 - **Semântico sozinho:** fraco nas corridas, bom nas needs com tema distintivo (N8, N9, N11).
 - **Hipótese:** só em parte confirmada. O significado conta quando um modelo lê a query e o texto juntos, e só para relações como "ganhou" vs "participou"; as relações causais (N1, N3) continuam difíceis.
@@ -55,12 +55,13 @@ O bloco `"families"` de `solr/queries.json` é a fonte única desta tabela: o `e
 
 - **Calibração:** o Claude julgou às cegas 52 documentos que nós já tínhamos julgado (4 por need): acordo de 75%, κ = 0,51. Oito dos 13 desacordos vinham de uma regra que seguíamos sem a ter escrito (documento de outro tipo nunca é relevante), que foi acrescentada aos critérios.
 - **Rótulos:** dos 504 documentos novos do pool, 21 foram julgados à mão; os outros **483** foram rotulados pelo Claude (156 relevantes), diretamente em `qrels/N*.csv`, com a justificação de cada um em **`solr/qrels/review_pending.csv`**.
-- **Falta:** o grupo rever esses 483 rótulos. O relatório diz que foram revistos por nós (há um `% TODO (revisão)` no `main.tex`). Se mudarem algum rótulo, correr `evaluate.py` e atualizar os números do relatório.
+- **Limitação:** o grupo reviu os rótulos duvidosos, sem alterar nenhum, mas não os 483 um a um, e o relatório diz isso. Se mudarem algum rótulo, correr `evaluate.py` e atualizar os números do relatório.
 
 ## 5. Website
 
 Para ligar: `docker start meic_solr`, depois `.venv/bin/python solr/webapp.py`, e abrir http://localhost:8000.
 
+- **Abre no sistema final**, o tesauro (`"final"` em `solr/queries.json`), marcado com "final" no menu RANKING. Os nomes dos setups são os da tabela de resultados do relatório (ex.: "Re-rank (0.7 CE)").
 - O menu de sistemas está agrupado por pipeline; por baixo aparece uma nota com o pipeline e o que faz.
 - Funcionam os 27 setups, incluindo os neurais (semantic/hybrid/rerank) com paginação e filtros.
 - **Tesauro e PRF** mostram os termos acrescentados à query.
@@ -94,5 +95,4 @@ Nota: o índice vetorial (HNSW) é aproximado. Depois de uma reindexação, 1 ou
 
 ## 8. Ainda em aberto
 
-1. Rever os 483 rótulos de `solr/qrels/review_pending.csv` e depois tirar o `% TODO (revisão)` do relatório.
-2. Ler o relatório e preparar a apresentação.
+1. Ler o relatório e preparar a apresentação.

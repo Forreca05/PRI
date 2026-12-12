@@ -204,13 +204,13 @@ class SearchHandler(SimpleHTTPRequestHandler):
         if path == '/api/needs':
             return self.send_json(200, {'needs': NEEDS})
         if path == '/api/systems':
-            return self.send_json(200, {'families': FAMILIES, 'default': 'boosted', 'rows': NEURAL_ROWS})
+            return self.send_json(200, {'families': FAMILIES, 'final': CONFIG['final'], 'rows': NEURAL_ROWS})
         if path != '/api/search':
             return super().do_GET()
 
         params = parse_qs(urlsplit(self.path).query)
         get = lambda name, default='': params.get(name, [default])[0].strip()
-        query, doc_type, system = get('q'), get('type', 'all'), get('system', 'boosted')
+        query, doc_type, system = get('q'), get('type', 'all'), get('system', CONFIG['final'])
         try:
             page = int(get('page', '1'))
             start, end = parse_year(get('from')), parse_year(get('to'))
