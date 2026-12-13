@@ -52,7 +52,7 @@
 
 \renewcommand{\abstractname}{ABSTRACT}
 \begin{abstract}
-  Formula One history is split between structured data, such as results, and free text that explains them. We present Gridly, a search system that links Jolpica F1 records to English Wikipedia articles. A reproducible pipeline builds a collection of race, driver, team and circuit documents, indexed in Apache Solr. We compare lexical ranking setups on hand-judged information needs: a tailored schema, field weighting and filtering by type improve results, but needs depending on cause and effect remain hard for word-based search. We then add semantic retrieval over passage embeddings, a hybrid ranking that fuses it with the best lexical setup, and three further approaches, cross-encoder re-ranking, pseudo-relevance feedback and domain synonyms, and judge every document that any setup ranks in its first ten, most of the new ones with an LLM checked on a sample of our own judgements. No approach clearly beats the best lexical setup on average. Expanding the query with a domain thesaurus is the only significant improvement, small but without extra cost, and becomes the final system. Cross-encoder re-ranking more than doubles the average precision of the needs that ask what a driver achieved but loses in most race needs, which depend on a cause, and semantic retrieval alone is worse than lexical ranking except for needs with a distinctive topic.
+  Formula One history is split between structured results and the free text that explains them. We present Gridly, a search system that joins Jolpica F1 records with English Wikipedia articles into 2058 race, driver, team and circuit documents, indexed in Apache Solr. On thirteen information needs, a tailored schema, field weights and a filter by type raise the MAP from 0.34 for a baseline to 0.54. To test our hypothesis that the hardest needs depend on meaning rather than on exact words, we add semantic and hybrid retrieval, cross-encoder re-ranking, pseudo-relevance feedback and a domain thesaurus, and judge every document that any setup ranks in its top ten, most of the new ones with an LLM checked against our own judgements. Only the thesaurus significantly improves the best lexical setup, by a small margin, and it becomes the final system. Re-ranking helps most in the driver needs, but needs that depend on a cause remain hard for every setup.
 \end{abstract}
 
 
@@ -69,7 +69,8 @@
 \ccsdesc[100]{Information systems~Information retrieval query processing}
 
 \keywords{Formula One, Motorsport, Information Retrieval, Search System,
-  Semantic Search, Text Embeddings, Hybrid Retrieval,
+  Semantic Search, Text Embeddings, Hybrid Retrieval, Query Expansion,
+  Pseudo-Relevance Feedback, Cross-Encoder Re-ranking, LLM Relevance Judgements,
   Wikipedia, Jolpica F1, Data Preparation, Data Quality, Conceptual Model,
   Collection Characterization, Apache Solr, BM25, Evaluation}
 
@@ -83,10 +84,9 @@ World Championship has been held every year since the first race in 1950
 \cite{f1history}. In more than seven decades, the sport has accumulated
 a very large historical record, with over a thousand races and hundreds
 of drivers, teams and circuits that have come and gone \cite{jolpica}.
-Interest in the sport has also grown in recent years: Formula 1 reports
-a global fanbase of 827 million in 2025, 63\% more than in 2018
-\cite{f1fans}, bringing many new followers who want to learn about its
-past but have no easy way to explore it.
+Its fanbase reached 827 million in 2025, 63\% more than in 2018
+\cite{f1fans}, and many of these new followers have no easy way to explore
+its past.
 
 This history is available in two forms, which are rarely found together.
 Structured data, such as race results, retirement reasons and
@@ -95,25 +95,21 @@ championship standings, is maintained by open projects like Jolpica F1
 reports, driver biographies and team histories, is found mainly in
 collaborative encyclopedias like Wikipedia \cite{wikipedia}. Each form
 answers different questions: the results show what happened, while the
-text explains why. Finding the races decided by a pit-stop or tyre strategy, for example, requires combining the results, which say who won, with the race report, which says how the strategy made the difference. Answering this kind of question is a task for an information retrieval system \cite{manning2008}, and it makes Formula One a good domain for one close to a real-world scenario.
+text explains why. Finding the races decided by a pit-stop or tyre strategy, for example, requires combining the results, which say who won, with the race report, which says how the strategy made the difference. Answering such questions is a task for an information retrieval system~\cite{manning2008}.
 
-In this project, we present Gridly, a search system that integrates both
+The goal of this project is Gridly, a search system that integrates both
 types of information. We build a collection in which each race, driver,
 team and circuit is one document that joins its structured fields from
 Jolpica F1 with its text from Wikipedia, index it in Apache
 Solr~\cite{solr}, and evaluate three lexical retrieval setups on thirteen information needs that depend on the text, such as the one above. Since the hardest of these needs are expressed in the documents with words different from those of the query, we then add semantic retrieval based on text embeddings, combine it with lexical ranking, and explore three further approaches, before choosing the configuration of the final system. Our central hypothesis is that these needs are hard because relevance depends on meaning rather than on the exact words, so that representations of meaning, alone or combined with lexical ranking, should retrieve relevant documents that a search based only on words misses.
 
-The remainder of this paper is organized as follows.
-Section~\ref{sec:dataset} describes the dataset, including its sources,
-preparation, quality, structure and characterization.
-Section~\ref{sec:needs} presents the search scenarios used to evaluate the
-system. Section~\ref{sec:ir} explains how the documents are indexed and
-searched and the three lexical setups we compare, and Section~\ref{sec:evaluation}
-evaluates them. Section~\ref{sec:semantic} presents semantic and hybrid
-retrieval, Section~\ref{sec:individual} the other individual explorations, and
-Section~\ref{sec:extended} evaluates all approaches on the extended pool
-and describes the final system. Finally, Section~\ref{sec:conclusions}
-concludes and outlines future work.
+Section~\ref{sec:dataset} describes the dataset and
+Section~\ref{sec:needs} the information needs. Sections~\ref{sec:ir}
+and~\ref{sec:evaluation} present and evaluate the lexical setups,
+Sections~\ref{sec:semantic} and~\ref{sec:individual} semantic and hybrid
+retrieval and the other explorations, and Section~\ref{sec:extended}
+evaluates all of them and describes the final system.
+Section~\ref{sec:conclusions} concludes.
 
 % =====================================================================
 \section{DATASET}
@@ -1388,48 +1384,60 @@ setups, the passage that gave each result its score.
 % =====================================================================
 \section{CONCLUSION AND FUTURE WORK}
 \label{sec:conclusions}
-We built a reproducible collection of 2058 Formula One documents that joins
-the results of Jolpica F1 with the text of Wikipedia, characterized it, and
-indexed it in Apache Solr with a different analysis for narrative text, names
-and categories. On thirteen information needs judged by hand, our schema
-raises the MAP from 0.25 to 0.34 over Solr's default field types, and a setup
-that weights the sections of each document and filters by type raises it to
-0.54, and the average P@10 from 0.48 to 0.66, over a baseline that searches
-all the text as one field. A large part of the gain, judging by the top 10 lists, comes from removing
-documents of the wrong type and from favoring the summary, and needs whose
-words appear in almost every race report required queries made of short
-phrases. The needs that remain hard are those in which relevance
-depends on a relation between two facts, such as an accident and the change
-of layout that followed it, which a search based only on words cannot see.
+This project built Gridly, a search system for the history of Formula One,
+from the raw sources to a web application. A reproducible pipeline joins the
+results of Jolpica F1 with the text of Wikipedia into 2058 documents of races,
+drivers, teams and circuits, indexed in Apache Solr with a different analysis
+for narrative text, names and categories. On these documents we compared three
+lexical setups and four further approaches on thirteen information needs, and
+chose a final system, which the web application serves together with every
+setup we evaluated.
 
-The most challenging part was turning Wikipedia into usable text: the API
-blocks one-request-per-page clients, the wikitext mixes prose with tables
+The lexical setups showed that the structure of the documents matters. Our
+schema raises the MAP from 0.25 to 0.34 over Solr's default field types, and
+weighting the sections of each document and filtering by type raises it to
+0.54, and the P@10 from 0.48 to 0.66, over a baseline that searches all the
+text as one field, mostly by removing documents of the wrong type and favoring
+the summary.
+
+The four approaches, semantic and hybrid retrieval, a domain thesaurus,
+pseudo-relevance feedback and cross-encoder re-ranking, were evaluated on a
+pool extended with every document ranked in a top 10, most of the new ones
+judged by an LLM calibrated on a sample of ours. None clearly beats the boosted setup on
+average. The thesaurus is the only significant improvement ($p = 0.049$) and
+became the final system, with a MAP of 0.262, a P@10 of 0.68 and an nDCG@10 of
+0.70, against 0.247, 0.66 and 0.66 for the boosted setup, at the speed of a
+lexical search. Re-ranking with a cross-encoder more than doubles the AP of
+the driver needs, where relevance depends on what a biography says about an
+event, but loses in most race needs. Semantic retrieval alone is worse except
+in needs with a distinctive topic, and pseudo-relevance feedback either drifts
+towards the entities of the first results or, once filtered, adds little. Our
+hypothesis is therefore only partly supported: meaning helps when a model
+reads the query and the text together, for relations such as the return of a
+driver after an injury (N7), while needs that depend on a cause, such as N1
+and N3, remain hard for every setup.
+
+The most challenging parts were turning Wikipedia into usable text, since the
+API blocks one-request-per-page clients, the wikitext mixes prose with tables
 and templates, and some links led to disambiguation pages, which we solved
 with batched and cached requests, a prose-only parser and automatic link
-resolution.
+resolution; and judging the results of every setup, which required labels
+from an LLM checked against our own.
 
-We then explored four approaches, semantic and hybrid retrieval and the three of
-Section~\ref{sec:individual}, evaluated on a pool extended mostly with labels given by an LLM,
-calibrated on a sample of ours. No exploration clearly beats the boosted setup on average; a
-domain thesaurus is the only significant improvement (MAP 0.247 to 0.262,
-$p = 0.049$), small but without extra cost, and it is the final system.
-Re-ranking the top 50 lexical results with a cross-encoder more than doubles
-the AP of the driver needs, where relevance depends on what a biography says
-about an event, but loses in most race needs. Semantic retrieval alone is
-worse except in needs with a distinctive topic, and pseudo-relevance feedback
-either drifts towards the entities of the first results or, once filtered,
-adds little.
-Our hypothesis is therefore only partly supported: meaning matters when a
-model reads the query and the text together, but only for relations such as
-the return of a driver after an injury, and needs that depend on a causal
-relation, such as N1 and N3, remain hard for every setup.
+These results have limitations. Thirteen needs are too few to settle
+differences this small, and with 26 setups compared with the boosted one, a
+single value of $p$ below 0.05 could appear by chance. Only the top 10 of each
+setup was judged, so recall is overestimated; most of the new judgements come
+from an LLM that was more lenient than us in the calibration and were not all
+reviewed; and the keyword queries and the rules of the thesaurus were refined
+on the same needs on which they are evaluated. Re-ranking, which helps the
+driver needs most, also takes tens of seconds per query on a CPU.
 
-As future work, more needs, deeper judgements and a full human review of the
-LLM labels would make the comparison more reliable, since thirteen needs are
-too few to settle differences this small. Other directions are
-needs that depend on a cause, choosing between the thesaurus and re-ranking by
-the type of the need, larger or domain-adapted models, and filters such as
-nationality or team in the web application.
+As future improvements, more needs, deeper judgements and a full human review
+of the LLM labels would make the comparison more reliable. The system itself
+could address the needs that depend on a cause, choose between the thesaurus
+and re-ranking by the type of the need, use larger or domain-adapted models,
+and offer filters such as nationality or team in the web application.
 
 \clearpage
 \bibliographystyle{ACM-Reference-Format}
